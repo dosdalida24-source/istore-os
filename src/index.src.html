@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <!--TAILWIND-->
   <style>
     :root {
@@ -40,7 +40,7 @@
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
-    .font-display { font-family: 'Unbounded', 'Inter', sans-serif; letter-spacing: -0.01em; }
+    .font-display { font-family: 'Manrope', 'Inter', sans-serif; letter-spacing: -0.02em; font-weight: 800; }
     .num { font-variant-numeric: tabular-nums; }
 
     /* ---------- Анимации ---------- */
@@ -122,7 +122,8 @@
     .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
     .ico { width: 18px; height: 18px; display: inline-block; vertical-align: middle; flex-shrink: 0; }
     @media (max-width: 767px) {
-      .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 60; width: 280px !important; transform: translateX(-105%); box-shadow: 20px 0 60px rgba(0,0,0,.35); }
+      .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 60; width: 280px !important; transform: translateX(-105%); box-shadow: none; }
+      .sidebar.mobile-open { box-shadow: 20px 0 60px rgba(0,0,0,.35); }
       .sidebar.mobile-open { transform: translateX(0); }
       .sidebar.collapsed .nav-label, .sidebar.collapsed .brand-text, .sidebar.collapsed .user-meta, .sidebar.collapsed .nav-group-title { opacity: 1; width: auto; pointer-events: auto; }
       #main-content { padding-bottom: 96px !important; }
@@ -185,6 +186,21 @@
     .bar-col:hover rect.bar { opacity: .8; }
     .chart-tip { pointer-events: none; transition: opacity .12s; }
 
+    /* ---------- Телефон: читаемые размеры, без авто-зума iPhone ---------- */
+    @media (max-width: 639px) {
+      body { font-size: 15px; }
+      input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+      .text-\[10px\] { font-size: 11.5px !important; }
+      .text-\[11px\] { font-size: 12.5px !important; }
+      .text-xs { font-size: 13px !important; line-height: 1.45 !important; }
+      .card { border-radius: 16px; }
+      .tracking-wider, .tracking-wide { letter-spacing: .03em !important; }
+      .mob-hide { display: none !important; }
+      h1, h2, h3 { text-wrap: balance; }
+      #page-title { font-size: 16px; }
+    }
+    .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
@@ -212,7 +228,7 @@
           <div class="min-w-0">
             <div id="sf-brand-name" class="font-display font-bold text-[15px] text-white truncate leading-tight">iStore</div>
             <div class="text-[11px] text-cyan-300/90 flex items-center gap-1.5 font-medium">
-              <span class="live-dot"></span><span class="truncate">Наличие обновляется в реальном времени</span>
+              <span class="live-dot shrink-0"></span><span class="truncate"><span class="sm:hidden">Наличие онлайн</span><span class="hidden sm:inline">Наличие обновляется в реальном времени</span></span>
             </div>
           </div>
         </div>
@@ -234,7 +250,7 @@
     </header>
 
     <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
-      <section id="sf-hero" class="relative rounded-[28px] glass p-6 sm:p-10 overflow-hidden">
+      <section id="sf-hero" class="relative rounded-[24px] sm:rounded-[28px] glass p-5 sm:p-10 overflow-hidden">
         <div class="absolute -right-24 -top-24 w-80 h-80 rounded-full bg-blue-600/30 blur-3xl pointer-events-none"></div>
         <div class="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div class="lg:col-span-7 space-y-5 smooth-panel">
@@ -242,16 +258,16 @@
               <svg class="ico w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
               <span id="sf-hero-badge">Гарантия 12 мес. • Рассрочка Kaspi / Halyk / Home Credit</span>
             </div>
-            <h1 id="sf-hero-title" class="font-display text-[28px] leading-[1.12] sm:text-5xl font-bold text-white"></h1>
+            <h1 id="sf-hero-title" class="font-display text-[30px] leading-[1.1] sm:text-5xl text-white"></h1>
             <p id="sf-hero-desc" class="text-sm sm:text-base text-blue-100/75 max-w-2xl leading-relaxed"></p>
-            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 pt-1">
               <button onclick="document.getElementById('sf-catalog').scrollIntoView({behavior:'smooth'})" class="px-5 py-3 rounded-2xl bg-zinc-900 text-white text-sm font-bold cursor-pointer">Смотреть наличие →</button>
               <button onclick="openAiChat()" class="px-5 py-3 rounded-2xl sf-chip text-sm font-semibold cursor-pointer">Подобрать с консультантом</button>
             </div>
-            <div class="grid grid-cols-3 gap-2.5 pt-3 max-w-lg stagger">
-              <div class="glass rounded-2xl p-3"><div id="sf-stat-count" class="font-display text-xl text-white num">0</div><div class="text-[11px] text-blue-200/70">в наличии</div></div>
-              <div class="glass rounded-2xl p-3"><div class="font-display text-xl text-white">12 мес</div><div class="text-[11px] text-blue-200/70">гарантия на новые</div></div>
-              <div class="glass rounded-2xl p-3"><div class="font-display text-xl text-white">Trade‑in</div><div class="text-[11px] text-blue-200/70">выкуп вашего</div></div>
+            <div class="grid grid-cols-3 gap-2 sm:gap-2.5 pt-3 max-w-lg stagger">
+              <div class="glass rounded-2xl px-3 py-2.5"><div id="sf-stat-count" class="font-display text-lg sm:text-xl text-white num whitespace-nowrap">0</div><div class="text-[11px] text-blue-200/70 leading-tight">в наличии</div></div>
+              <div class="glass rounded-2xl px-3 py-2.5"><div class="font-display text-lg sm:text-xl text-white whitespace-nowrap">12 мес</div><div class="text-[11px] text-blue-200/70 leading-tight">гарантия</div></div>
+              <div class="glass rounded-2xl px-3 py-2.5"><div class="font-display text-lg sm:text-xl text-white whitespace-nowrap">Trade‑in</div><div class="text-[11px] text-blue-200/70 leading-tight">выкуп</div></div>
             </div>
           </div>
           <div class="lg:col-span-5 hidden lg:flex justify-center py-6">
@@ -313,7 +329,7 @@
       </div>
     </footer>
 
-    <button onclick="openAiChat()" class="fixed bottom-5 right-5 z-40 w-14 h-14 sm:w-auto sm:h-auto sm:px-5 sm:py-3.5 rounded-full bg-zinc-900 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer" style="animation: pulseRing 2.4s infinite" aria-label="Консультант">
+    <button onclick="openAiChat()" class="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-4 sm:bottom-5 sm:right-5 z-40 w-14 h-14 sm:w-auto sm:h-auto sm:px-5 sm:py-3.5 rounded-full bg-zinc-900 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer" style="animation: pulseRing 2.4s infinite" aria-label="Консультант">
       <svg class="ico w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span class="hidden sm:inline">Спросить о наличии</span>
     </button>
@@ -347,7 +363,7 @@
     <div class="relative z-10 w-full max-w-[440px] smooth-panel">
       <div class="flex flex-col items-center text-center mb-6">
         <div class="logo-mark w-16 h-16 mb-4" data-logo></div>
-        <div id="auth-brand" class="font-display text-2xl font-bold brand-gradient-text">iStore OS</div>
+        <div id="auth-brand" class="font-display text-[26px] brand-gradient-text">iStore OS</div>
         <div class="text-xs text-blue-200/60 mt-1">Касса • Склад • Приёмка • Отчёты</div>
       </div>
 
@@ -517,7 +533,7 @@
         </div>
       </header>
 
-      <main id="main-content" class="p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-4">
+      <main id="main-content" class="p-3.5 sm:p-6 max-w-7xl w-full mx-auto">
 
         <!-- ================= ГЛАВНАЯ (ПАНЕЛЬ НАЧАЛЬНИКА) ================= -->
         <section id="sec-dashboard" class="smooth-panel hidden space-y-4">
@@ -526,7 +542,7 @@
             <div class="relative flex flex-wrap items-end justify-between gap-4">
               <div>
                 <div id="dash-greeting" class="text-blue-100/80 text-sm">Добрый день</div>
-                <div class="font-display text-2xl sm:text-3xl font-bold mt-1">Сводка магазина</div>
+                <div class="font-display text-[26px] sm:text-3xl mt-1">Сводка магазина</div>
                 <div id="dash-date" class="text-xs text-blue-100/70 mt-1"></div>
               </div>
               <div class="flex flex-wrap gap-2">
@@ -543,7 +559,7 @@
                   <h3 class="text-sm font-bold text-zinc-900">Выручка по дням</h3>
                   <p class="text-[11px] text-zinc-500">Последние 14 дней, с учётом возвратов</p>
                 </div>
-                <div id="dash-chart-total" class="text-right"></div>
+                <div id="dash-chart-total" class="text-right shrink-0"></div>
               </div>
               <div id="dash-chart" class="relative"></div>
             </div>
@@ -584,20 +600,20 @@
           <div id="pos-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-4 hidden">
             <div class="lg:col-span-7 space-y-4">
               <div class="card p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">1. Поиск или сканер IMEI</span>
-                  <button onclick="scanAvailableImei()" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-lg transition cursor-pointer">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">1. Поиск / сканер</span>
+                  <button onclick="scanAvailableImei()" class="hidden sm:inline-block px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-lg transition cursor-pointer">
                     Пикнуть IMEI со склада
                   </button>
                 </div>
                 <div class="flex gap-2">
-                  <input id="pos-search-input" type="text" oninput="renderPosCatalog()" placeholder="Введите IMEI (15 цифр), модель или название аксессуара..."
-                    class="flex-1 px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-zinc-900" />
-                  <button onclick="addAccessoryQuick()" class="px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium rounded-xl whitespace-nowrap transition cursor-pointer">
+                  <input id="pos-search-input" type="text" oninput="renderPosCatalog()" placeholder="IMEI, модель или штрихкод…"
+                    class="flex-1 min-w-0 px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-zinc-900" />
+                  <button onclick="addAccessoryQuick()" class="shrink-0 px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium rounded-xl whitespace-nowrap transition cursor-pointer">
                     + Аксессуар
                   </button>
                 </div>
-                <div id="pos-quick-list" class="max-h-48 overflow-y-auto divide-y divide-zinc-100 border border-zinc-100 rounded-xl"></div>
+                <div id="pos-quick-list" class="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-zinc-100 rounded-xl"></div>
               </div>
 
               <div class="card p-4 space-y-3">
@@ -684,13 +700,13 @@
 
         <!-- ================= ПРИЁМКА ТОВАРА (НАКЛАДНЫЕ, ПОСТАВЩИКИ) ================= -->
         <section id="sec-intake" class="smooth-panel hidden space-y-4">
-          <div class="card p-2 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex gap-1 overflow-x-auto">
-              <button id="itab-new" onclick="switchIntakeTab('new')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Новая накладная</button>
-              <button id="itab-journal" onclick="switchIntakeTab('journal')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Журнал документов <span id="itab-journal-count" class="ml-1 px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-600 text-[10px]">0</span></button>
-              <button id="itab-suppliers" onclick="switchIntakeTab('suppliers')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Поставщики и долги</button>
+          <div class="card p-1.5 sm:p-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="grid grid-cols-3 sm:flex gap-1 w-full sm:w-auto">
+              <button id="itab-new" onclick="switchIntakeTab('new')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Новая</span><span class="hidden sm:inline">Новая накладная</span></button>
+              <button id="itab-journal" onclick="switchIntakeTab('journal')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Журнал</span><span class="hidden sm:inline">Журнал документов</span> <span id="itab-journal-count" class="ml-0.5 px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-600 text-[10px]">0</span></button>
+              <button id="itab-suppliers" onclick="switchIntakeTab('suppliers')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Поставщики</span><span class="hidden sm:inline">Поставщики и долги</span></button>
             </div>
-            <div class="flex items-center gap-2 pr-1">
+            <div class="hidden sm:flex items-center gap-2 pr-1">
               <span id="intake-doc-badge" class="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700 text-[11px] font-mono font-semibold"></span>
               <span id="intake-autosave" class="text-[11px] text-zinc-400 hidden sm:inline"></span>
             </div>
@@ -702,7 +718,7 @@
               <div class="flex items-center gap-2 mb-3">
                 <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
                 <h3 class="text-sm font-bold text-zinc-900">Шапка документа</h3>
-                <span class="text-[11px] text-zinc-400">как «Поступление товаров» в 1С</span>
+                <span class="hidden sm:inline text-[11px] text-zinc-400">как «Поступление товаров» в 1С</span>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
@@ -990,7 +1006,7 @@
                 <button id="ti-btn-cancel" onclick="tiCancel()" class="hidden px-3 py-1.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-semibold cursor-pointer">Отменить изменения</button>
               </div>
             </div>
-            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead id="ti-thead"></thead><tbody id="ti-tbody" class="divide-y divide-zinc-100"></tbody></table></div>
+            <div class="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0"><table class="w-full min-w-[760px] text-left text-xs"><thead id="ti-thead"></thead><tbody id="ti-tbody" class="divide-y divide-zinc-100"></tbody></table></div>
           </div>
         </section>
         <!-- ================= 3. СКЛАД, ТАБЛИЦЫ И EXCEL ================= -->
@@ -1016,7 +1032,8 @@
               <div id="stock-summary" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 num"></div>
             </div>
           </div>
-          <div class="card overflow-hidden">
+          <div id="stock-cards" class="card overflow-hidden sm:hidden divide-y divide-zinc-100"></div>
+          <div id="stock-table-wrap" class="card overflow-hidden hidden sm:block">
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead id="stock-thead"></thead>
@@ -1055,11 +1072,12 @@
           </div>
 
           <div class="card p-4 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Детализация движения товаров за период</h3>
-              <span id="period-rows-count" class="text-xs text-zinc-500">0 позиций</span>
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Движение товаров за период</h3>
+              <span id="period-rows-count" class="text-xs text-zinc-500 shrink-0">0 позиций</span>
             </div>
-            <div class="overflow-x-auto">
+            <div id="period-items-cards" class="sm:hidden divide-y divide-zinc-100"></div>
+            <div class="overflow-x-auto hidden sm:block">
               <table class="w-full text-left border-collapse text-xs">
                 <thead id="period-items-thead"></thead>
                 <tbody id="period-items-tbody" class="divide-y divide-zinc-100"></tbody>
@@ -1086,17 +1104,11 @@
                 <b>− Комиссия банка (%):</b> отнимается от полной суммы банковской рассрочки для расчёта чистого дохода (например, −15.5%). Наличная часть в сложной оплате банком не облагается.
               </p>
 
-              <div class="overflow-x-auto border border-zinc-200 rounded-xl">
-                <table class="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase text-zinc-500">
-                      <th class="py-2 px-3">Банк и срок</th>
-                      <th class="py-2 px-3 text-center">+ Наценка к цене (%)</th>
-                      <th class="py-2 px-3 text-center">− Удержание для дохода (%)</th>
-                    </tr>
-                  </thead>
-                  <tbody id="bank-rates-tbody" class="divide-y divide-zinc-100"></tbody>
-                </table>
+              <div class="border border-zinc-200 rounded-xl overflow-hidden">
+                <div class="hidden sm:grid grid-cols-12 gap-2 bg-zinc-50 border-b border-zinc-200 px-3 py-2 text-[11px] uppercase text-zinc-500 font-semibold">
+                  <div class="col-span-4">Банк и срок</div><div class="col-span-4 text-center">+ Наценка клиенту</div><div class="col-span-4 text-center">− Удержание банка</div>
+                </div>
+                <div id="bank-rates-tbody" class="divide-y divide-zinc-100"></div>
               </div>
 
               <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -2976,7 +2988,7 @@
       intakeTab = tab;
       ['new', 'journal', 'suppliers'].forEach(t => {
         $('intake-tab-' + t).classList.toggle('hidden', t !== tab);
-        $('itab-' + t).className = `px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${t === tab ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
+        $('itab-' + t).className = `px-2 sm:px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${t === tab ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
       });
       $('itab-journal-count').textContent = db.docs.filter(d => d.status !== 'draft' || (d.lines || []).length).length;
       if (tab === 'new') {
@@ -4079,7 +4091,7 @@
       $('dash-kpis').innerHTML = kpis.map((k, i) => `
         <div class="card kpi p-4 ${k.click ? 'card-hover cursor-pointer' : ''}" ${k.click ? `onclick="${k.click}"` : ''}>
           <div class="flex items-center gap-2"><span class="w-1.5 h-5 rounded-full bg-gradient-to-b ${k.accent}"></span><span class="text-[11px] font-semibold text-zinc-500">${k.l}</span></div>
-          <div id="kpi-v-${i}" class="text-lg sm:text-xl font-extrabold mt-1.5 num ${k.good && k.v < 0 ? 'text-rose-600' : 'text-zinc-900'}">0</div>
+          <div id="kpi-v-${i}" class="text-[17px] sm:text-xl font-extrabold whitespace-nowrap mt-1.5 num ${k.good && k.v < 0 ? 'text-rose-600' : 'text-zinc-900'}">0</div>
           <div class="text-[11px] text-zinc-400 mt-0.5 truncate">${k.s}</div>
         </div>`).join('');
       kpis.forEach((k, i) => animateCount($('kpi-v-' + i), k.v, v => k.money ? fmt(v) : Math.round(v) + ' шт.'));
@@ -4141,14 +4153,15 @@
         days.push({ iso, v: m.grossRevenue - m.totalRefunds, n: salesIn(iso, iso).length });
       }
       const total = days.reduce((s, d) => s + d.v, 0);
-      $('dash-chart-total').innerHTML = `<div class="text-lg font-extrabold text-zinc-900 num">${fmt(total)}</div><div class="text-[11px] text-zinc-500">за 14 дней</div>`;
-      const W = 700, H = 220, padL = 8, padR = 8, padT = 14, padB = 26;
+      $('dash-chart-total').innerHTML = `<div class="text-lg font-extrabold text-zinc-900 num whitespace-nowrap">${fmt(total)}</div><div class="text-[11px] text-zinc-500">за 14 дней</div>`;
+      // ширина рисунка = реальная ширина блока, чтобы подписи не мельчали на телефоне
+      const W = Math.max(300, Math.min(900, $('dash-chart').clientWidth || 700)), H = W < 500 ? 200 : 220, padL = 4, padR = 4, padT = 16, padB = 26;
       const max = Math.max(1, ...days.map(d => d.v));
       const niceMax = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p) * p; })();
       const bw = (W - padL - padR) / days.length;
       const barW = Math.max(6, bw - 8);
       const y = v => padT + (H - padT - padB) * (1 - v / niceMax);
-      const grid = [0.5, 1].map(f => `<line x1="${padL}" x2="${W - padR}" y1="${y(niceMax * f)}" y2="${y(niceMax * f)}" stroke="#e5eaf3" stroke-dasharray="3 4"/><text x="${W - padR}" y="${y(niceMax * f) - 4}" text-anchor="end" font-size="10" fill="#8193b5">${fmtShort(niceMax * f)}</text>`).join('');
+      const grid = [0.5, 1].map(f => `<line x1="${padL}" x2="${W - padR}" y1="${y(niceMax * f)}" y2="${y(niceMax * f)}" stroke="#e5eaf3" stroke-dasharray="3 4"/><text x="${padL + 2}" y="${y(niceMax * f) - 4}" text-anchor="start" font-size="10" fill="#8193b5">${fmtShort(niceMax * f)}</text>`).join('');
       const bars = days.map((d, i) => {
         const x = padL + i * bw + (bw - barW) / 2;
         const top = y(Math.max(0, d.v));
@@ -4160,7 +4173,7 @@
         return `<g class="bar-col" data-i="${i}">
           <rect x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H - padT - padB + 4}" fill="transparent"/>
           ${path ? `<path class="bar" d="${path}" fill="${isToday ? 'url(#barGradToday)' : 'url(#barGrad)'}"/>` : `<rect x="${x}" y="${H - padB - 1}" width="${barW}" height="1" fill="#d6deec"/>`}
-          ${i % 2 === (days.length - 1) % 2 ? `<text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="${isToday ? '#1d4ed8' : '#8193b5'}" font-weight="${isToday ? 700 : 400}">${dd}.${mm}</text>` : ''}
+          ${(W < 500 ? i % 3 === (days.length - 1) % 3 : i % 2 === (days.length - 1) % 2) ? `<text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="${isToday ? '#1d4ed8' : '#8193b5'}" font-weight="${isToday ? 700 : 400}">${dd}.${mm}</text>` : ''}
         </g>`;
       }).join('');
       $('dash-chart').innerHTML = `
@@ -4240,8 +4253,31 @@
         </tr>`;
       const tbody = $('stock-tbody');
       tbody.innerHTML = '';
-      if (stockGrouped) return renderStockGrouped(q);
+      $('stock-cards').innerHTML = '';
+      if (stockGrouped) { $('stock-table-wrap').classList.remove('hidden'); return renderStockGrouped(q); }
+      $('stock-table-wrap').classList.add('hidden', 'sm:block');
       const rows = stockMatches(q);
+      $('stock-cards').innerHTML = rows.length ? rows.map(item => `
+        <div class="p-3.5 flex gap-3">
+          <span class="w-1.5 rounded-full shrink-0 ${item.cat === 'iphone' ? (item.cond === 'used' ? 'bg-amber-400' : 'bg-emerald-500') : 'bg-blue-400'}"></span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-semibold text-[15px] text-zinc-900 leading-snug">${escH(item.title)}</div>
+              <div class="font-extrabold text-zinc-900 num whitespace-nowrap">${fmt(item.retail)}</div>
+            </div>
+            <div class="text-xs text-zinc-500 mt-0.5">${escH(item.meta)}</div>
+            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+              <button onclick="openUnitHistory('${item.id}')" class="font-mono text-zinc-700 underline decoration-dotted underline-offset-2 cursor-pointer">${escH(item.imei)}</button>
+              <span class="font-semibold text-zinc-700">${item.qty} шт.</span>
+              ${admin ? `<span class="text-zinc-500 ${!item.cost ? 'text-rose-600 font-semibold' : ''}">закуп ${item.cost ? fmt(item.cost) : 'не указан'}</span>` : ''}
+            </div>
+            <div class="mt-2.5 flex gap-2">
+              <button onclick="openLabelModal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">Ценник</button>
+              ${admin ? `<button onclick="openEditStockModal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">Изменить</button>
+              <button onclick="removeStock('${item.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 cursor-pointer">Списать</button>` : ''}
+            </div>
+          </div>
+        </div>`).join('') : `<div class="py-12 text-center text-xs text-zinc-400">${db.stock.some(x => x.qty > 0) ? 'Ничего не найдено' : 'Склад пуст. Примите товар через «Приёмку».'}</div>`;
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="${cols.length + 1}" class="py-12 text-center text-xs text-zinc-400">${db.stock.some(x => x.qty > 0) ? 'Ничего не найдено' : 'Склад пуст. Примите товар через «Приёмку».'}</td></tr>`;
         return;
@@ -4502,14 +4538,14 @@
 
       available.slice(0, 8).forEach(item => {
         const row = document.createElement('div');
-        row.className = 'p-2.5 flex items-center justify-between gap-2 hover:bg-zinc-50 text-xs';
+        row.className = 'p-3 flex items-center justify-between gap-3 hover:bg-zinc-50 text-xs';
         row.innerHTML = `
-          <div class="min-w-0">
-            <div class="font-semibold text-zinc-900 truncate">${escH(item.title)}${item.cond === 'used' ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">Б/У</span>' : ''}</div>
-            <div class="text-zinc-500 font-mono">${escH(item.imei)} • ост: ${item.qty}</div>
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-zinc-900 leading-snug line-clamp-2">${escH(item.title)}${item.cond === 'used' ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">Б/У</span>' : ''}</div>
+            <div class="text-zinc-500 font-mono text-[11px] mt-0.5 truncate">${escH(item.imei)} • ост: ${item.qty}</div>
           </div>
-          <button onclick="addToCart('${item.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-900 text-white font-medium shrink-0 cursor-pointer">
-            Добавить (${fmt(item.retail)})
+          <button onclick="addToCart('${item.id}')" class="px-3 py-2 rounded-xl bg-zinc-900 text-white font-semibold shrink-0 whitespace-nowrap num cursor-pointer">
+            + ${fmt(item.retail)}
           </button>
         `;
         box.appendChild(row);
@@ -4592,19 +4628,24 @@
 
       cart.forEach((item, idx) => {
         const div = document.createElement('div');
-        div.className = 'p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/60 flex flex-wrap items-center justify-between gap-2 text-xs';
+        div.className = 'p-3 rounded-xl border border-zinc-200 bg-zinc-50/60 text-xs space-y-2';
         div.innerHTML = `
-          <div class="min-w-0 flex-1">
-            <div class="font-semibold text-zinc-900 truncate">${escH(item.title)} ${item.qty > 1 ? `×${item.qty}` : ''}</div>
-            <div class="text-[11px] text-zinc-500 font-mono">IMEI/Код: ${escH(item.imei)}</div>
+          <div class="flex items-start gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold text-[13px] text-zinc-900 leading-snug">${escH(item.title)} ${item.qty > 1 ? `×${item.qty}` : ''}</div>
+              <div class="text-[11px] text-zinc-500 font-mono truncate">${escH(item.imei)}</div>
+            </div>
+            <button onclick="removeCartItem(${idx})" class="w-8 h-8 -mr-1 -mt-1 rounded-lg hover:bg-rose-50 text-rose-600 shrink-0 cursor-pointer" aria-label="Убрать">✕</button>
           </div>
-          <div class="flex items-center gap-1.5">
-            <input type="number" ${item.isGift ? 'disabled value="0"' : `value="${item.price}" onchange="updateCartPrice(${idx}, this.value)"`}
-              class="w-24 px-2 py-1 border border-zinc-300 rounded-lg bg-white font-semibold text-right" />
-            <button onclick="toggleCartGift(${idx})" class="px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
-              ${item.isGift ? 'Подарок (0₸)' : 'В подарок'}
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 min-w-0">
+              <input type="number" inputmode="numeric" ${item.isGift ? 'disabled value="0"' : `value="${item.price}" onchange="updateCartPrice(${idx}, this.value)"`}
+                class="w-full pl-3 pr-7 py-2 border border-zinc-300 rounded-lg bg-white font-bold text-right num" />
+              <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400">₸</span>
+            </div>
+            <button onclick="toggleCartGift(${idx})" class="px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
+              ${item.isGift ? 'Подарок ✓' : 'В подарок'}
             </button>
-            <button onclick="removeCartItem(${idx})" class="text-rose-600 px-1 cursor-pointer">✕</button>
           </div>
         `;
         list.appendChild(div);
@@ -4939,6 +4980,25 @@
       });
 
       document.getElementById('period-rows-count').textContent = `${rowCounter} поз.`;
+      const mob = [];
+      salesInPeriod.forEach(s => s.items.forEach(it => mob.push(`
+        <div class="py-3 flex justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-zinc-900 leading-snug">${escH(it.title)}${it.qty > 1 ? ` ×${it.qty}` : ''}${it.isGift ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">Подарок</span>' : ''}</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">${escH(s.num || s.id)} • ${escH((s.date || '').slice(0, 16))} • ${escH(s.payLabel)}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-sm font-bold text-zinc-900 num">${fmt(it.lineTotal)}</div>
+            ${isAdmin ? `<div class="text-[11px] font-semibold text-emerald-700 num">+${fmt(it.lineTotal - (it.cost || 0) * it.qty)}</div>` : ''}
+          </div>
+        </div>`)));
+      returnsInPeriod.forEach(r => mob.push(`
+        <div class="py-3 flex justify-between gap-3">
+          <div class="min-w-0"><div class="text-sm font-semibold text-rose-700 leading-snug">Возврат: ${escH(r.itemsSummary)}</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">${escH(r.saleNum || r.saleId)} • ${escH((r.date || '').slice(0, 16))} • ${escH(r.reason)}</div></div>
+          <div class="text-sm font-bold text-rose-700 num shrink-0">−${fmt(r.refundAmount)}</div>
+        </div>`));
+      document.getElementById('period-items-cards').innerHTML = mob.join('') || '<div class="py-6 text-center text-xs text-zinc-400">За период операций нет</div>';
       if (!rowCounter) {
         tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-zinc-400">За выбранный период операций не найдено</td></tr>`;
       }
@@ -5143,26 +5203,16 @@
       const tbody = document.getElementById('bank-rates-tbody');
       tbody.innerHTML = Object.keys(db.bankRates).map(k => {
         const r = db.bankRates[k];
+        const inp = (id, val, sign, cls) => `<label class="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 focus-within:border-blue-500">
+            <span class="${cls} font-bold w-3 text-center">${sign}</span>
+            <input id="${id}" type="number" inputmode="decimal" step="0.1" value="${val}" oninput="checkBankRatesDirty()" class="w-full min-w-0 bg-transparent text-center font-bold border-0 !shadow-none p-0" />
+            <span class="text-zinc-400">%</span></label>`;
         return `
-          <tr>
-            <td class="py-2 px-3 font-semibold text-zinc-900">${r.label || k}</td>
-            <td class="py-2 px-3 text-center">
-              <div class="inline-flex items-center gap-1">
-                <span class="text-emerald-700 font-bold">+</span>
-                <input id="rate-markup-${k}" type="number" step="0.1" value="${r.markup}" oninput="checkBankRatesDirty()"
-                  class="w-20 px-2 py-1 text-center font-bold border border-zinc-300 rounded-lg bg-white" />
-                <span class="text-zinc-500">%</span>
-              </div>
-            </td>
-            <td class="py-2 px-3 text-center">
-              <div class="inline-flex items-center gap-1">
-                <span class="text-rose-700 font-bold">−</span>
-                <input id="rate-comm-${k}" type="number" step="0.1" value="${r.commission}" oninput="checkBankRatesDirty()"
-                  class="w-20 px-2 py-1 text-center font-bold border border-zinc-300 rounded-lg bg-white" />
-                <span class="text-zinc-500">%</span>
-              </div>
-            </td>
-          </tr>
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center px-3 py-2.5 text-xs">
+            <div class="col-span-2 sm:col-span-4 font-semibold text-zinc-900">${escH(r.label || k)}</div>
+            <div class="sm:col-span-4"><div class="sm:hidden text-[10px] text-zinc-400 mb-1">Наценка клиенту</div>${inp('rate-markup-' + k, r.markup, '+', 'text-emerald-700')}</div>
+            <div class="sm:col-span-4"><div class="sm:hidden text-[10px] text-zinc-400 mb-1">Удержание банка</div>${inp('rate-comm-' + k, r.commission, '−', 'text-rose-700')}</div>
+          </div>
         `;
       }).join('');
 
@@ -5308,34 +5358,28 @@
         const st = statusMap[u.status] || statusMap.pending;
 
         const row = document.createElement('div');
-        row.className = 'py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs';
+        row.className = 'py-4 space-y-3 text-xs';
+        const me = u.id === sessionUser.id;
+        const btn = 'px-3 py-2 rounded-xl font-semibold cursor-pointer text-center';
         row.innerHTML = `
-          <div class="space-y-0.5">
-            <div class="font-bold text-zinc-900 text-sm flex items-center gap-2">
-              <span>${escH(u.name)}</span>
-              <span class="text-xs font-normal text-zinc-500">(${u.role === 'admin' ? 'Начальник' : 'Сотрудник'})</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.cls}">${st.text}</span>
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br ${u.role === 'admin' ? 'from-blue-600 to-cyan-400' : 'from-slate-500 to-slate-400'} text-white font-bold flex items-center justify-center shrink-0">${escH(u.name.charAt(0).toUpperCase())}</div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="font-bold text-zinc-900 text-sm">${escH(u.name)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.cls}">${st.text}</span>
+              </div>
+              <div class="text-zinc-500 mt-0.5">${u.role === 'admin' ? 'Начальник' : 'Сотрудник'} • ${escH(u.identifier)}${me ? ' • это вы' : ''}</div>
             </div>
-            <div class="text-zinc-500">${escH(u.identifier)}</div>
           </div>
-
-          ${u.id !== sessionUser.id ? `
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="resetUserPassword('${u.id}')" class="px-3 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 font-semibold cursor-pointer">Новый пароль</button>
-              ${u.status === 'approved' ? `<button onclick="toggleUserRole('${u.id}')" class="px-3 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 font-semibold cursor-pointer">${u.role === 'admin' ? 'Сделать сотрудником' : 'Сделать начальником'}</button>` : ''}
-            </div>` : ''}
-          ${u.role !== 'admin' ? `
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" ${u.canGift ? 'checked' : ''} onchange="toggleEmployeeGift('${u.id}', this.checked)" class="accent-zinc-900" />
-                <span class="font-medium">🎁 Доступ на подарки</span>
-              </label>
-
-              ${u.status !== 'approved' ? `<button onclick="setUserStatus('${u.id}', 'approved')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Одобрить</button>` : ''}
-              ${u.status === 'pending' ? `<button onclick="setUserStatus('${u.id}', 'rejected')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer">Отказать в доступе</button>` : ''}
-              ${u.status === 'approved' ? `<button onclick="setUserStatus('${u.id}', 'fired')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">Уволить</button>` : ''}
-            </div>
-          ` : `<span class="text-zinc-400 font-medium">Полный доступ ко всем разделам${u.id === sessionUser.id ? ' (это вы)' : ''}</span>`}
+          ${me ? '' : `<div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:pl-[52px]">
+            ${u.status !== 'approved' ? `<button onclick="setUserStatus('${u.id}', 'approved')" class="${btn} bg-emerald-600 hover:bg-emerald-700 text-white">Одобрить</button>` : ''}
+            ${u.status === 'pending' ? `<button onclick="setUserStatus('${u.id}', 'rejected')" class="${btn} bg-rose-50 hover:bg-rose-100 text-rose-700">Отказать</button>` : ''}
+            ${u.role !== 'admin' ? `<label class="${btn} border border-zinc-200 bg-zinc-50 flex items-center justify-center gap-1.5"><input type="checkbox" ${u.canGift ? 'checked' : ''} onchange="toggleEmployeeGift('${u.id}', this.checked)" class="accent-blue-600 w-4 h-4" />Подарки</label>` : ''}
+            <button onclick="resetUserPassword('${u.id}')" class="${btn} border border-zinc-300 hover:bg-zinc-50">Новый пароль</button>
+            ${u.status === 'approved' ? `<button onclick="toggleUserRole('${u.id}')" class="${btn} border border-zinc-300 hover:bg-zinc-50">${u.role === 'admin' ? 'Снять начальника' : 'Сделать начальником'}</button>` : ''}
+            ${u.status === 'approved' && u.role !== 'admin' ? `<button onclick="setUserStatus('${u.id}', 'fired')" class="${btn} bg-rose-600 hover:bg-rose-700 text-white">Уволить</button>` : ''}
+          </div>`}
         `;
         box.appendChild(row);
       });
@@ -5975,10 +6019,10 @@
       const q = (document.getElementById('ti-q').value || '').toLowerCase();
       const rows = (tiEdit ? tiDraft : tiData().rows).filter(r => !q || r.model.toLowerCase().includes(q));
       const th = 'py-2 px-2 text-[11px] uppercase text-zinc-500';
-      document.getElementById('ti-thead').innerHTML = `<tr class="bg-zinc-50 border-b border-zinc-200"><th class="${th}">Модель</th><th class="${th}">SIM</th>${TI_COLS.map(c => `<th class="${th} text-center">${c}</th>`).join('')}${tiEdit ? `<th class="${th}"></th>` : ''}</tr>`;
+      document.getElementById('ti-thead').innerHTML = `<tr class="bg-zinc-50 border-b border-zinc-200"><th class="${th} sticky left-0 bg-zinc-50">Модель</th><th class="${th}">SIM</th>${TI_COLS.map(c => `<th class="${th} text-center">${c}</th>`).join('')}${tiEdit ? `<th class="${th}"></th>` : ''}</tr>`;
       const ci = 'px-1.5 py-1 border border-zinc-300 rounded-lg text-center';
       document.getElementById('ti-tbody').innerHTML = rows.map(r => `<tr>
-        <td class="py-1.5 px-2 font-semibold whitespace-nowrap">${tiEdit ? `<input value="${escH(r.model)}" onchange="tiSetModel('${r.id}',this.value)" class="w-44 ${ci} text-left" />` : escH(r.model)}</td>
+        <td class="py-1.5 px-2 font-semibold whitespace-nowrap sticky left-0 bg-white">${tiEdit ? `<input value="${escH(r.model)}" onchange="tiSetModel('${r.id}',this.value)" class="w-44 ${ci} text-left" />` : escH(r.model)}</td>
         <td class="py-1.5 px-2 text-zinc-500">${TI_SIM[r.sim]}</td>
         ${r.prices.map((c, j) => `<td class="py-1.5 px-2 text-center">${tiEdit ? `<input value="${tiText(c)}" onchange="tiSetCell('${r.id}',${j},this.value)" class="w-20 ${ci}" />` : tiCellShow(c)}</td>`).join('')}
         ${tiEdit ? `<td class="py-1.5 px-2 whitespace-nowrap"><button onclick="tiCopyEsim('${r.id}')" class="text-[11px] underline cursor-pointer">копия для eSIM</button> <button onclick="tiDelRow('${r.id}')" class="text-rose-600 px-1 cursor-pointer">✕</button></td>` : ''}</tr>`).join('');
