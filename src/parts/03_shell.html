@@ -1,0 +1,399 @@
+
+  <!-- ================= ОСНОВНОЕ ПРИЛОЖЕНИЕ ================= -->
+  <div id="app-shell" class="min-h-screen flex hidden">
+    <div id="mobile-backdrop" onclick="closeMobileSidebar()" class="fixed inset-0 modal-backdrop z-50 hidden md:hidden"></div>
+
+    <aside id="sidebar" class="sidebar flex flex-col justify-between shrink-0 select-none z-40">
+      <div class="relative flex flex-col min-h-0 flex-1">
+        <div class="h-16 px-4 flex items-center justify-between gap-2 border-b border-white/5">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="logo-mark w-9 h-9" data-logo></div>
+            <div class="brand-text min-w-0">
+              <div id="sb-brand" class="font-display text-[13px] font-bold text-white truncate">iStore OS</div>
+              <div class="text-[10px] text-cyan-300/70 font-medium tracking-wide uppercase">Retail system</div>
+            </div>
+          </div>
+          <button onclick="toggleSidebar()" title="Свернуть меню" class="hidden md:flex w-8 h-8 rounded-lg hover:bg-white/10 text-blue-200 items-center justify-center shrink-0 cursor-pointer">
+            <svg id="sidebar-arrow" class="ico w-4 h-4 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button onclick="closeMobileSidebar()" class="md:hidden w-8 h-8 rounded-lg hover:bg-white/10 text-blue-200 flex items-center justify-center cursor-pointer">✕</button>
+        </div>
+        <nav id="nav-menu" class="p-3 pl-3.5 space-y-1 overflow-y-auto flex-1"></nav>
+      </div>
+
+      <div class="relative p-3 border-t border-white/5 space-y-1.5">
+        <button onclick="backToStorefront()" class="nav-btn w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-3 cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
+          <span class="nav-label">Открыть витрину</span>
+        </button>
+        <button onclick="openProfileModal()" class="w-full flex items-center gap-3 px-2 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-left cursor-pointer">
+          <div id="user-avatar" class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-lg">А</div>
+          <div class="user-meta min-w-0">
+            <div id="sidebar-user-name" class="text-xs font-semibold text-white truncate">Пользователь</div>
+            <div id="sidebar-user-role" class="text-[11px] text-blue-200/60 truncate">Роль</div>
+          </div>
+        </button>
+        <button onclick="logout()" class="nav-btn w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-3 hover:!text-rose-300 cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+          <span class="nav-label">Выйти</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-white/80 backdrop-blur-xl border-b border-zinc-200/80 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="openMobileSidebar()" class="md:hidden w-9 h-9 rounded-xl border border-zinc-200 bg-white flex items-center justify-center cursor-pointer" aria-label="Меню">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div class="min-w-0">
+            <h2 id="page-title" class="text-[15px] sm:text-base font-bold text-zinc-900 truncate">Раздел</h2>
+            <div id="page-sub" class="text-[11px] text-zinc-500 truncate hidden sm:block"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs shrink-0">
+          <span id="shift-status-badge" class="hidden px-2.5 py-1 rounded-full font-semibold"></span>
+          <span id="sync-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-600 font-medium" title="Где хранятся данные">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span id="sync-badge-text">Локально</span>
+          </span>
+          <span id="clock-display" class="text-zinc-500 font-mono num hidden lg:inline"></span>
+        </div>
+      </header>
+
+      <main id="main-content" class="p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-4">
+
+        <!-- ================= ГЛАВНАЯ (ПАНЕЛЬ НАЧАЛЬНИКА) ================= -->
+        <section id="sec-dashboard" class="smooth-panel hidden space-y-4">
+          <div class="card p-5 sm:p-6 relative overflow-hidden text-white border-0" style="background: linear-gradient(135deg, #0b1838 0%, #12306f 55%, #0e7490 130%)">
+            <div class="absolute -right-10 -top-16 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none"></div>
+            <div class="relative flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div id="dash-greeting" class="text-blue-100/80 text-sm">Добрый день</div>
+                <div class="font-display text-2xl sm:text-3xl font-bold mt-1">Сводка магазина</div>
+                <div id="dash-date" class="text-xs text-blue-100/70 mt-1"></div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="openSection('sales')" class="px-3.5 py-2 rounded-xl bg-white text-zinc-900 text-xs font-bold cursor-pointer hover:bg-blue-50">Открыть кассу</button>
+                <button onclick="openSection('intake')" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold cursor-pointer">+ Приёмка</button>
+              </div>
+            </div>
+          </div>
+          <div id="dash-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-8 card p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-bold text-zinc-900">Выручка по дням</h3>
+                  <p class="text-[11px] text-zinc-500">Последние 14 дней, с учётом возвратов</p>
+                </div>
+                <div id="dash-chart-total" class="text-right"></div>
+              </div>
+              <div id="dash-chart" class="relative"></div>
+            </div>
+            <div class="lg:col-span-4 card p-5 space-y-3">
+              <h3 class="text-sm font-bold text-zinc-900">Требует внимания</h3>
+              <div id="dash-alerts" class="space-y-2"></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="card p-5 space-y-3">
+              <div class="flex items-center justify-between"><h3 class="text-sm font-bold text-zinc-900">Последние продажи</h3><button onclick="openSection('history')" class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">Все отчёты →</button></div>
+              <div id="dash-recent" class="divide-y divide-zinc-100"></div>
+            </div>
+            <div class="card p-5 space-y-3">
+              <div class="flex items-center justify-between"><h3 class="text-sm font-bold text-zinc-900">Склад по категориям</h3><button onclick="openSection('stock')" class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">Открыть склад →</button></div>
+              <div id="dash-stock" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+<!--ORIG:sales-->
+
+        <!-- ================= ПРИЁМКА ТОВАРА (НАКЛАДНЫЕ, ПОСТАВЩИКИ) ================= -->
+        <section id="sec-intake" class="smooth-panel hidden space-y-4">
+          <div class="card p-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-1 overflow-x-auto">
+              <button id="itab-new" onclick="switchIntakeTab('new')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Новая накладная</button>
+              <button id="itab-journal" onclick="switchIntakeTab('journal')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Журнал документов <span id="itab-journal-count" class="ml-1 px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-600 text-[10px]">0</span></button>
+              <button id="itab-suppliers" onclick="switchIntakeTab('suppliers')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Поставщики и долги</button>
+            </div>
+            <div class="flex items-center gap-2 pr-1">
+              <span id="intake-doc-badge" class="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700 text-[11px] font-mono font-semibold"></span>
+              <span id="intake-autosave" class="text-[11px] text-zinc-400 hidden sm:inline"></span>
+            </div>
+          </div>
+
+          <!-- ===== НОВАЯ НАКЛАДНАЯ ===== -->
+          <div id="intake-tab-new" class="space-y-4">
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
+                <h3 class="text-sm font-bold text-zinc-900">Шапка документа</h3>
+                <span class="text-[11px] text-zinc-400">как «Поступление товаров» в 1С</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Поставщик *</label>
+                  <div class="flex gap-1.5">
+                    <select id="doc-supplier" onchange="onDocHeaderChange()" class="flex-1 min-w-0 px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"></select>
+                    <button onclick="openSupplierModal()" title="Новый поставщик" class="w-10 shrink-0 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-lg font-semibold text-zinc-700 cursor-pointer">+</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">№ накладной поставщика</label>
+                  <input id="doc-ext-number" type="text" oninput="onDocHeaderChange()" placeholder="Необязательно" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Дата поступления</label>
+                  <input id="doc-date" type="date" onchange="onDocHeaderChange()" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Комментарий</label>
+                  <input id="doc-comment" type="text" oninput="onDocHeaderChange()" placeholder="Например: партия из Алматы" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+              <!-- КОНСТРУКТОР ПОЗИЦИИ -->
+              <div class="xl:col-span-7 card p-4 sm:p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">2</span>
+                    <h3 class="text-sm font-bold text-zinc-900">Позиция</h3>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="btn-cancel-intake-edit" onclick="requestCancelIntakeEdit()" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold cursor-pointer">Отменить</button>
+                    <button onclick="addCustomIntakeBlock()" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold cursor-pointer">+ Поле</button>
+                    <button id="btn-toggle-intake-edit" onclick="toggleIntakeEditMode()" class="px-2.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-[11px] font-semibold cursor-pointer">Настроить варианты</button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1 p-1 bg-zinc-100 rounded-xl text-xs font-semibold">
+                  <button onclick="selectIntakeCat('iphone')" id="icat-iphone" class="py-2 rounded-lg cursor-pointer">iPhone</button>
+                  <button onclick="selectIntakeCat('accessory')" id="icat-accessory" class="py-2 rounded-lg cursor-pointer">Аксессуары</button>
+                  <button onclick="selectIntakeCat('other')" id="icat-other" class="py-2 rounded-lg cursor-pointer">Другие устройства</button>
+                </div>
+
+                <div id="intake-iphone-fields" class="space-y-4">
+                  <div id="dynamic-iphone-groups" class="space-y-3.5"></div>
+                  <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-100">
+                    <span class="text-xs font-semibold text-zinc-600 mr-1">Состояние:</span>
+                    <button onclick="setIntakeCond('new')" id="icond-new" class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Новый • 12 мес.</button>
+                    <button onclick="setIntakeCond('used')" id="icond-used" class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Б/У • 3 мес.</button>
+                    <div id="intake-battery-wrap" class="hidden items-center gap-1.5">
+                      <label class="text-xs text-zinc-500">АКБ</label>
+                      <input id="intake-battery" type="number" min="50" max="100" value="95" oninput="updateIntakePreviewCard()" class="w-20 px-2.5 py-1.5 text-xs font-bold border border-zinc-300 rounded-xl" />
+                      <span class="text-xs text-zinc-500">%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="intake-other-fields" class="space-y-3 hidden">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Название товара *</label>
+                    <input id="intake-simple-title" type="text" list="intake-title-suggest" oninput="onSimpleTitleInput()" placeholder="Например: Чехол MagSafe Clear Case" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
+                    <datalist id="intake-title-suggest"></datalist>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Штрихкод (сканер)</label>
+                      <input id="intake-simple-barcode" type="text" oninput="onSimpleBarcodeInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('intake-simple-qty').focus()}" placeholder="Сканируйте штрихкод…" class="w-full px-3 py-2 text-sm font-mono border border-zinc-300 rounded-xl" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Количество (шт.)</label>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="stepSimpleQty(-1)" class="w-10 h-10 rounded-xl border border-zinc-300 font-bold cursor-pointer">−</button>
+                        <input id="intake-simple-qty" type="number" min="1" value="1" oninput="updateIntakePreviewCard()" class="flex-1 min-w-0 h-10 px-3 text-center text-sm font-bold border border-zinc-300 rounded-xl" />
+                        <button type="button" onclick="stepSimpleQty(1)" class="w-10 h-10 rounded-xl border border-zinc-300 font-bold cursor-pointer">+</button>
+                      </div>
+                    </div>
+                  </div>
+                  <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                    <input id="intake-allow-gift" type="checkbox" checked class="accent-blue-600 w-4 h-4" />
+                    Можно выдавать в подарок (0 ₸) сотрудникам с правом на подарки
+                  </label>
+                </div>
+
+                <div id="custom-intake-fields-box" class="space-y-2.5"></div>
+
+                <!-- ЦЕНЫ -->
+                <div class="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Закуп за 1 шт. (₸) *</label>
+                      <input id="intake-cost" type="number" min="0" inputmode="numeric" oninput="onIntakePriceInput('cost')" placeholder="0" class="w-full px-3 py-2 text-sm font-bold border border-zinc-300 rounded-xl bg-white num" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Цена продажи (₸) *</label>
+                      <input id="intake-retail" type="number" min="0" inputmode="numeric" oninput="onIntakePriceInput('retail')" placeholder="0" class="w-full px-3 py-2 text-sm font-bold border-2 border-blue-500/60 rounded-xl bg-white num" />
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] text-zinc-500 mr-1">Наценка:</span>
+                    <button onclick="applyMarkup(5)" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">+5%</button>
+                    <button onclick="applyMarkup(8)" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">+8%</button>
+                    <button onclick="applyMarkup(10)" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">+10%</button>
+                    <button onclick="applyMarkup(15)" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">+15%</button>
+                    <button onclick="applyMarkup(25)" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">+25%</button>
+                    <span id="intake-margin-info" class="ml-auto text-[11px] font-semibold"></span>
+                  </div>
+                  <div id="intake-last-price" class="text-[11px] text-zinc-500 hidden"></div>
+                </div>
+
+                <!-- СКАНЕР IMEI -->
+                <div id="intake-imei-block" class="space-y-2.5">
+                  <div class="scan-box p-3.5 rounded-2xl text-white" style="background: linear-gradient(135deg, #0b1838, #12306f)">
+                    <div class="beam"></div>
+                    <div class="flex items-center justify-between mb-2">
+                      <label for="intake-imei" class="text-xs font-bold">Сканер IMEI — сканируйте коробки подряд</label>
+                      <span id="intake-imei-len" class="text-[11px] font-mono text-blue-200">0 / 15</span>
+                    </div>
+                    <input id="intake-imei" type="text" inputmode="numeric" autocomplete="off" oninput="onImeiInput(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();addScannedImei()}" placeholder="IMEI 1 → Enter (сканер нажимает сам)"
+                      class="w-full px-3.5 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder:text-blue-200/50 font-mono text-base font-semibold tracking-wider" />
+                    <div id="intake-imei-hint" class="text-[11px] text-blue-200/80 mt-2">Каждый IMEI = 1 телефон. Проверяем 15 цифр, контрольную цифру и дубли на складе.</div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-zinc-600">Отсканировано: <b id="intake-imei-count" class="text-zinc-900">0</b> шт.</span>
+                    <button id="btn-clear-imeis" onclick="clearScannedImeis()" class="hidden text-[11px] text-rose-600 hover:underline cursor-pointer">Очистить список</button>
+                  </div>
+                  <div id="intake-imei-list" class="space-y-1.5 max-h-72 overflow-y-auto"></div>
+                </div>
+
+                <!-- ФОТО -->
+                <div class="p-3 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/60 flex flex-wrap items-center gap-3">
+                  <div id="intake-photo-thumb" class="w-12 h-12 rounded-xl bg-zinc-200 flex items-center justify-center text-zinc-400 overflow-hidden shrink-0">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+                  </div>
+                  <div class="flex-1 min-w-[160px]">
+                    <div class="text-xs font-semibold text-zinc-700">Фото для витрины</div>
+                    <div class="text-[11px] text-zinc-500">Сжимается автоматически</div>
+                  </div>
+                  <label class="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-semibold cursor-pointer">
+                    Загрузить
+                    <input type="file" accept="image/*" onchange="handleIntakePhotoFile(event)" class="hidden" />
+                  </label>
+                  <button id="intake-photo-clear" onclick="clearIntakePhoto()" class="hidden text-[11px] text-rose-600 cursor-pointer">Убрать</button>
+                </div>
+
+                <button id="btn-add-line" onclick="addLineToDoc()" class="w-full py-3 bg-zinc-900 text-white text-sm font-bold rounded-xl cursor-pointer">
+                  + Добавить в накладную
+                </button>
+              </div>
+
+              <!-- НАКЛАДНАЯ -->
+              <div class="xl:col-span-5 space-y-4 xl:sticky xl:top-20">
+                <div class="card p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Карточка товара (как увидит клиент)</span>
+                  </div>
+                  <div id="intake-preview-card" class="text-xs"></div>
+                </div>
+
+                <div class="card p-4 sm:p-5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">3</span>
+                      <h3 class="text-sm font-bold text-zinc-900">Накладная</h3>
+                    </div>
+                    <span id="doc-status-chip" class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">Черновик</span>
+                  </div>
+                  <div id="doc-lines" class="space-y-2 max-h-[420px] overflow-y-auto"></div>
+                  <div id="doc-totals" class="pt-3 border-t border-zinc-100 space-y-1.5 text-xs"></div>
+                  <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                    <div class="text-[11px] font-semibold text-zinc-600">Оплата поставщику сейчас</div>
+                    <div class="grid grid-cols-5 gap-2">
+                      <input id="doc-paid" type="number" min="0" inputmode="numeric" oninput="onDocHeaderChange(); renderDocTotals()" placeholder="0 ₸" class="col-span-3 px-3 py-2 text-sm font-bold border border-zinc-300 rounded-xl bg-white num" />
+                      <select id="doc-paid-method" onchange="onDocHeaderChange()" class="col-span-2 px-2 py-2 text-xs border border-zinc-300 rounded-xl bg-white">
+                        <option value="cash">Наличные</option>
+                        <option value="transfer">Перевод</option>
+                        <option value="bank">Безнал</option>
+                      </select>
+                    </div>
+                    <div class="flex gap-1.5">
+                      <button onclick="setDocPaid('full')" class="flex-1 px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">Оплачено полностью</button>
+                      <button onclick="setDocPaid('none')" class="flex-1 px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-blue-400 text-[11px] font-semibold cursor-pointer">В долг</button>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button onclick="saveDocDraft(true)" class="py-2.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Сохранить черновик</button>
+                    <button onclick="requestClearDoc()" class="py-2.5 rounded-xl border border-zinc-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold cursor-pointer">Очистить</button>
+                  </div>
+                  <button id="btn-post-doc" onclick="postDoc()" class="w-full py-3.5 bg-zinc-900 text-white text-sm font-bold rounded-xl cursor-pointer">
+                    Провести накладную → на склад
+                  </button>
+                  <p class="text-[11px] text-zinc-400 text-center">После проведения товар сразу появится на складе, в кассе и на витрине</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== ЖУРНАЛ ДОКУМЕНТОВ ===== -->
+          <div id="intake-tab-journal" class="space-y-4 hidden">
+            <div class="card p-4 flex flex-wrap items-end gap-2.5">
+              <div class="flex-1 min-w-[200px]">
+                <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Поиск</label>
+                <input id="jr-q" type="text" oninput="renderJournal()" placeholder="№ документа, поставщик, IMEI, товар…" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Статус</label>
+                <select id="jr-status" onchange="renderJournal()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white">
+                  <option value="all">Все</option>
+                  <option value="posted">Проведённые</option>
+                  <option value="draft">Черновики</option>
+                  <option value="cancelled">Отменённые</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Тип</label>
+                <select id="jr-type" onchange="renderJournal()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white">
+                  <option value="all">Все</option>
+                  <option value="purchase">Поступление</option>
+                  <option value="tradein">Trade-in</option>
+                  <option value="import">Импорт Excel</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-zinc-500 mb-1">С</label>
+                <input id="jr-from" type="date" onchange="renderJournal()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-zinc-500 mb-1">По</label>
+                <input id="jr-to" type="date" onchange="renderJournal()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" />
+              </div>
+            </div>
+            <div id="jr-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+            <div id="jr-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- ===== ПОСТАВЩИКИ ===== -->
+          <div id="intake-tab-suppliers" class="space-y-4 hidden">
+            <div class="card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-zinc-900">Поставщики и взаиморасчёты</h3>
+                <p class="text-xs text-zinc-500">Долг считается автоматически: сумма проведённых накладных минус оплаты.</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="sup-q" type="text" oninput="renderSuppliers()" placeholder="Поиск поставщика" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl" />
+                <button onclick="openSupplierModal()" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">+ Поставщик</button>
+              </div>
+            </div>
+            <div id="sup-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+            <div id="sup-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+
+<!--ORIG:tradein-->
+<!--ORIG:stock-->
+<!--ORIG:history-->
+<!--ORIG:banks-->
+<!--ORIG:employees-->
+<!--ORIG:audit-->
+<!--ORIG:studio-->
+
+      </main>
+    </div>
+
+    <!-- Нижняя навигация для телефона -->
+    <nav id="bottom-nav" class="bottom-nav md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5"></nav>
+  </div>

@@ -1,0 +1,24 @@
+
+<!--ORIG:modals-->
+
+  <!-- ================= УНИВЕРСАЛЬНОЕ ОКНО (поставщики, оплата, документ, профиль) ================= -->
+  <div id="gen-modal" class="fixed inset-0 modal-backdrop z-[55] hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeGenModal()">
+    <div id="gen-modal-panel" class="modal-panel bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- ================= ПЕЧАТЬ ПРИХОДНОЙ НАКЛАДНОЙ ================= -->
+  <div id="doc-print-modal" class="fixed inset-0 modal-backdrop z-[56] hidden items-start justify-center p-4 overflow-y-auto">
+    <div class="modal-panel bg-white rounded-2xl max-w-[860px] w-full p-6 sm:p-8 shadow-2xl my-4 space-y-4">
+      <div class="flex items-center justify-between border-b border-zinc-200 pb-3 no-print">
+        <div class="text-xs text-zinc-500">Приходная накладная (A4)</div>
+        <div class="flex gap-2">
+          <button onclick="closeDocPrint()" class="px-3.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Закрыть</button>
+          <button onclick="window.print()" class="px-4 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Печать</button>
+        </div>
+      </div>
+      <div id="doc-print-sheet" class="text-black bg-white" style="font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; line-height: 1.35;"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-24 md:bottom-6 right-4 left-4 sm:left-auto sm:max-w-sm text-[13px] font-semibold px-4 py-3 rounded-2xl shadow-2xl opacity-0 pointer-events-none transition-all duration-300 z-[70] flex items-center gap-2.5"></div>
