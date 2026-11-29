@@ -6459,8 +6459,52 @@
       }
       return `<img class="bc" alt="" src="${eanCache[code]}" />`;
     }
+    // Стили этикеток. 1em = «1 мм для наклейки 58×40»: на других размерах всё масштабируется.
+    // Только чистый чёрный — термопринтер не печатает серый.
     function labelCss(cw, ch) {
-      return `.lb{box-sizing:border-box;width:${cw}mm;height:${ch}mm;padding:${(ch * 0.05).toFixed(2)}mm ${(cw * 0.05).toFixed(2)}mm;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:${(cw / 58 * 3.1).toFixed(2)}mm;line-height:1.15;text-align:center;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:#000}.lb .br{font-family:Georgia,serif;font-size:1.7em}.lb .sb{font-weight:400}.lb .pr{font-size:1.9em;font-weight:800}.lb .dg{font-weight:400;font-size:.8em;letter-spacing:.08em}.lb svg,.lb .bc{display:block;width:100%;height:${(ch * 0.2).toFixed(2)}mm !important;image-rendering:pixelated;image-rendering:crisp-edges}`;
+      const u = Math.min(cw / 58, ch / 40);
+      const F = `'Inter','Segoe UI',Roboto,Arial,sans-serif`;
+      const BCW = Math.min(25.75, cw - 4).toFixed(2);
+      return `
+      .lb{box-sizing:border-box;width:${cw}mm;height:${ch}mm;font-size:${u.toFixed(3)}mm;background:#fff;color:#000;overflow:hidden;display:flex;flex-direction:column;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .lb *{box-sizing:border-box}
+      .lb .bc{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+      .t-min .bc,.t-con .bc{width:${BCW}mm !important}
+      .lb .cur{font-size:.62em;font-weight:700;margin-left:.18em;position:relative;top:-.08em}
+      /* --- Минимал --- */
+      .t-min{padding:2em 2.8em 1.8em;font-family:${F}}
+      .t-min .top{display:flex;align-items:center;justify-content:space-between;gap:1em;padding-bottom:1.1em;border-bottom:.28em solid #000}
+      .t-min .brand{font-weight:800;font-size:3em;letter-spacing:.16em;text-transform:uppercase;line-height:1}
+      .t-min .tag{font-weight:800;font-size:2.15em;letter-spacing:.08em;line-height:1;padding:.32em .55em;border:.14em solid #000;border-radius:.5em;white-space:nowrap}
+      .t-min .tag.inv{background:#000;color:#fff}
+      .t-min .mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding:.6em 0 .2em;min-height:0}
+      .t-min .model{font-weight:700;font-size:4.3em;line-height:1.08;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+      .t-min .spec{font-weight:500;font-size:2.55em;line-height:1.2;margin-top:.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .t-min .bot{display:flex;align-items:flex-end;justify-content:space-between;gap:1.2em}
+      .t-min .bcrow{display:flex;align-items:flex-end;justify-content:space-between;gap:1.2em;margin-top:1em}
+      .t-min .price{font-weight:800;font-size:7.6em;line-height:.95;letter-spacing:-.035em;white-space:nowrap;min-width:0}
+      .t-min .price.long{font-size:6.6em}
+      .t-min .bcw{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0}
+      .t-min .bc{height:5.2em}
+      .t-min .dg{font-family:${F};font-weight:500;font-size:1.7em;letter-spacing:.1em;line-height:1;white-space:nowrap}
+      .t-min .war{font-weight:600;font-size:1.85em;line-height:1.1;white-space:nowrap;text-align:right;padding-bottom:.25em}
+      /* --- Контраст --- */
+      .t-con{font-family:${F};text-align:center}
+      .t-con .bar{background:#000;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:1.6em 2.8em}
+      .t-con .brand{font-weight:800;font-size:3.1em;letter-spacing:.2em;text-transform:uppercase;line-height:1}
+      .t-con .tag{font-weight:800;font-size:2.1em;letter-spacing:.08em;line-height:1;padding:.3em .55em;border:.14em solid #fff;border-radius:.5em;white-space:nowrap}
+      .t-con .body{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:1.6em 2.8em 1.8em;min-height:0}
+      .t-con .model{font-weight:700;font-size:4.3em;line-height:1.08;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+      .t-con .spec{font-weight:500;font-size:2.45em;margin-top:.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .t-con .price.long{font-size:6.8em}
+      .t-con .price{font-weight:800;font-size:7.4em;line-height:1;letter-spacing:-.03em;white-space:nowrap}
+      .t-con .bcw{display:flex;align-items:center;justify-content:center;gap:1.5em}
+      .t-con .bc{width:22em;height:5.6em}
+      .t-con .dg{font-weight:500;font-size:1.7em;letter-spacing:.08em;line-height:1.25;text-align:left;white-space:nowrap}
+      /* --- Классика (прежний вид) --- */
+      .t-cls{padding:${(ch * 0.05).toFixed(2)}mm ${(cw * 0.05).toFixed(2)}mm;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:${(cw / 58 * 3.1).toFixed(2)}mm;line-height:1.15;text-align:center;justify-content:space-between}
+      .t-cls .br{font-family:Georgia,serif;font-size:1.7em}.t-cls .sb{font-weight:400}.t-cls .pr{font-size:1.9em;font-weight:800}.t-cls .dg{font-weight:400;font-size:.8em;letter-spacing:.08em}
+      .t-cls .bc{width:100%;height:${(ch * 0.2).toFixed(2)}mm}`;
     }
     // Страница = физическая наклейка W×H. Содержимое поворачивается и сдвигается внутри неё.
     function labelGeom(pr) {
@@ -6501,7 +6545,7 @@
       return { css: L.css, body: test ? one(null) : items.map(one).join('') };
     }
     function testLabelHtml(pr) {
-      return `<div class="lb" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°${pr.portrait ? ' • книжная' : ''}</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
+      return `<div class="lb t-cls" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°${pr.portrait ? ' • книжная' : ''}</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
     }
     // Печать ценников из основной страницы: только так Chrome точно соблюдает размер наклейки
     // и нулевые поля (из фрейма он подставляет бумагу драйвера с полями — туда лезут колонтитулы).
@@ -6555,18 +6599,53 @@
       printLabelDoc(css, body, title);
     }
 
-    function labelHtml(it, brand) {
+    const LABEL_STYLES = { min: 'Минимал', con: 'Контраст', cls: 'Классика' };
+    function labelParts(it) {
       const used = it.cond === 'used';
-      let t = it.title || '';
-      if (it.color && t.toLowerCase().endsWith(it.color.toLowerCase())) t = t.slice(0, t.length - it.color.length).trim();
-      const simPart = (it.meta || '').split(' • ')[0];
-      const sim = /sim/i.test(simPart) ? simPart : '';
-      const sub = it.cat === 'iphone'
-        ? ([it.color, used && it.battery ? it.battery + '%' : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim()
-        : (it.meta || '');
-      const price = Number(it.retail || 0).toLocaleString('ru-RU') + ' ТГ';
+      let t = (it.title || '').trim();
+      const color = (it.color || '').trim();
+      if (color && t.toLowerCase().endsWith(color.toLowerCase())) t = t.slice(0, t.length - color.length).trim();
+      let storage = '';
+      const m = t.match(/\s(\d+\s?(?:GB|TB|ГБ|ТБ))\b/i);
+      if (m) { storage = m[1].replace(/\s/g, '').toUpperCase(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim(); }
+      const metaParts = (it.meta || '').split(' • ').map(x => x.trim()).filter(Boolean);
+      const sim = metaParts.find(x => /sim/i.test(x)) || '';
+      const spec = it.cat === 'iphone'
+        ? [storage, color, sim].filter(Boolean).join(' · ')
+        : metaParts.filter(x => !/^(аксессуар|устройство|новый|импорт excel)$/i.test(x)).join(' · ');
+      const tag = it.cat === 'iphone' ? (used ? `USED${it.battery && it.battery < 100 ? ' · ' + it.battery + '%' : ''}` : 'NEW') : (it.cat === 'other' ? (used ? 'USED' : 'NEW') : '');
+      const war = it.cat === 'iphone' ? (used ? 'Гарантия 3 мес' : 'Гарантия 12 мес') : '';
+      return { used, model: t || it.title || '', spec, tag, war, price: Number(it.retail || 0).toLocaleString('ru-RU') };
+    }
+    function labelHtml(it, brand) {
       const sku = ensureSku(it);
-      return `<div class="lb"><div class="br">${escH(brand)}</div><div>${escH((used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${price}</div><div>${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
+      const style = db.storefrontCfg.labelStyle || 'con';
+      const P = labelParts(it);
+      if (style === 'cls') {
+        let t = it.title || '';
+        if (it.color && t.toLowerCase().endsWith(it.color.toLowerCase())) t = t.slice(0, t.length - it.color.length).trim();
+        const simPart = (it.meta || '').split(' • ')[0];
+        const sim = /sim/i.test(simPart) ? simPart : '';
+        const sub = it.cat === 'iphone' ? ([it.color, P.used && it.battery ? it.battery + '%' : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim() : (it.meta || '');
+        return `<div class="lb t-cls"><div class="br">${escH(brand)}</div><div>${escH((P.used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${P.price} ТГ</div><div>${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
+      }
+      if (style === 'con') {
+        return `<div class="lb t-con">
+          <div class="bar"><span class="brand">${escH(brand)}</span>${P.tag ? `<span class="tag">${escH(P.tag)}</span>` : ''}</div>
+          <div class="body">
+            <div><div class="model">${escH(P.model)}</div>${P.spec ? `<div class="spec">${escH(P.spec)}</div>` : ''}</div>
+            <div class="price ${P.price.length > 7 ? 'long' : ''}">${P.price}<span class="cur">₸</span></div>
+            <div class="bcw">${eanImg(sku)}<div class="dg">${sku}${P.war ? `<br>${escH(P.war)}` : ''}</div></div>
+          </div></div>`;
+      }
+      return `<div class="lb t-min">
+        <div class="top"><span class="brand">${escH(brand)}</span>${P.tag ? `<span class="tag ${P.used ? '' : 'inv'}">${escH(P.tag)}</span>` : ''}</div>
+        <div class="mid"><div class="model">${escH(P.model)}</div>${P.spec ? `<div class="spec">${escH(P.spec)}</div>` : ''}</div>
+        <div class="bot">
+          <div class="price ${P.price.length > 7 ? 'long' : ''}">${P.price}<span class="cur">₸</span></div>
+          ${P.war ? `<div class="war">${escH(P.war)}</div>` : ''}
+        </div>
+        <div class="bcrow">${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
     }
     function openLabelModal(id) {
       const it = db.stock.find(x => x.id === id);
@@ -6608,6 +6687,9 @@
           <label class="text-zinc-500">Сдвиг вправо, мм<input id="lb-dx" type="number" step="0.5" value="${pr.dx}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
           <label class="text-zinc-500">Сдвиг вниз, мм<input id="lb-dy" type="number" step="0.5" value="${pr.dy}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
         </div>
+        <div class="text-xs text-zinc-500">Дизайн ценника
+          <div class="mt-1 grid grid-cols-3 gap-1 p-1 bg-zinc-100 rounded-xl">${Object.entries(LABEL_STYLES).map(([k, l]) => `<button type="button" data-st="${k}" onclick="setLabelStyle('${k}')" class="lb-st py-1.5 rounded-lg font-semibold cursor-pointer ${(db.storefrontCfg.labelStyle || 'con') === k ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}">${l}</button>`).join('')}</div>
+        </div>
         <div class="text-[11px] text-zinc-400">Как ляжет на наклейку:</div>
         <div id="lb-prev" class="flex justify-center p-4 bg-zinc-100 rounded-xl overflow-x-auto"></div>
         <div id="lb-note" class="text-[11px] text-rose-600"></div>
@@ -6638,6 +6720,12 @@
       const v = document.getElementById('lb-size').value;
       document.getElementById('lb-custom').classList.toggle('hidden', v !== 'custom');
       if (v !== 'custom') { const [w, h] = v.split('x'); document.getElementById('lb-w').value = w; document.getElementById('lb-h').value = h; }
+      labelPreview();
+    }
+    function setLabelStyle(k) {
+      db.storefrontCfg.labelStyle = k;
+      document.querySelectorAll('.lb-st').forEach(b => b.className = `lb-st py-1.5 rounded-lg font-semibold cursor-pointer ${b.dataset.st === k ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}`);
+      persist();
       labelPreview();
     }
     function setLabelPortrait(v) {
