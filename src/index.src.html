@@ -682,7 +682,15 @@
                   </div>
                 </div>
 
+                <div id="pos-ti-box" class="hidden p-3 rounded-xl bg-violet-50 border border-violet-200 text-xs flex items-start justify-between gap-2">
+                  <div class="min-w-0"><div class="font-bold text-violet-900">Зачёт trade-in</div><div id="pos-ti-text" class="text-violet-800 mt-0.5"></div></div>
+                  <button onclick="detachTradeIn()" title="Убрать зачёт" class="w-7 h-7 rounded-lg hover:bg-violet-100 text-violet-700 shrink-0 cursor-pointer">✕</button>
+                </div>
+                <button id="pos-ti-add" onclick="openTradeInPicker()" class="hidden w-full py-2 rounded-xl border border-dashed border-violet-300 text-violet-700 hover:bg-violet-50 text-xs font-semibold cursor-pointer">+ Зачесть trade-in клиента <span id="pos-ti-count"></span></button>
                 <div class="pt-2 border-t border-zinc-100 space-y-1.5 text-xs">
+                  <div id="calc-ti-row" class="hidden justify-between text-violet-700 font-semibold">
+                    <span>Зачёт trade-in:</span><span id="calc-ti-out"></span>
+                  </div>
                   <div class="flex justify-between text-zinc-500">
                     <span>Нал / перевод (без % банка):</span>
                     <span id="calc-cash-out" class="font-semibold text-zinc-900">0 ₸</span>
@@ -692,7 +700,7 @@
                     <span id="calc-bank-out" class="font-semibold text-zinc-900">0 ₸</span>
                   </div>
                   <div class="flex justify-between text-sm font-bold text-zinc-900 pt-1 border-t border-zinc-100">
-                    <span>Итого к оплате:</span>
+                    <span id="calc-total-label">Итого к оплате:</span>
                     <span id="calc-total-out">0 ₸</span>
                   </div>
                   <div id="payment-match-status" class="text-[11px] font-medium pt-0.5"></div>
@@ -995,13 +1003,32 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label class="text-xs text-zinc-600">Выкупаем за (₸)<input id="ti-offer" type="number" min="0" oninput="tiCheckOffer()" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">Цена продажи (₸)<input id="ti-retail" type="number" min="0" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
-                <label class="text-xs text-zinc-600">IMEI (15 цифр)<input id="ti-imei" inputmode="numeric" maxlength="15" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono" /></label>
-                <label class="text-xs text-zinc-600">Цвет<input id="ti-color" placeholder="Cosmic Orange" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" /></label>
+                <label class="text-xs text-zinc-600">IMEI (15 цифр)<input id="ti-imei" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono" /></label>
+                <label class="text-xs text-zinc-600">Цвет
+                  <select id="ti-color-sel" onchange="document.getElementById('ti-color').classList.toggle('hidden', this.value !== '__other'); if (this.value !== '__other') document.getElementById('ti-color').value = this.value" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"></select>
+                  <input id="ti-color" placeholder="Впишите цвет" class="hidden mt-1.5 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" />
+                </label>
+                <details class="sm:col-span-2 text-xs text-zinc-600">
+                  <summary class="cursor-pointer font-semibold text-zinc-700 py-1">+ IMEI 2, серийный номер, фото устройства (по желанию)</summary>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                    <label>IMEI 2<input id="ti-imei2" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono" /></label>
+                    <label>Серийный номер<input id="ti-serial" oninput="this.value=this.value.toUpperCase()" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono uppercase" /></label>
+                    <div class="sm:col-span-2 flex items-center gap-3">
+                      <div id="ti-photo-thumb" class="w-14 h-14 rounded-xl bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center text-zinc-400 text-[10px]">нет фото</div>
+                      <label class="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-semibold cursor-pointer">Сфотографировать / загрузить<input id="ti-photo" type="file" accept="image/*" capture="environment" onchange="tiPhotoFile(event)" class="hidden" /></label>
+                      <span class="text-[11px] text-zinc-400">Реальное фото этого телефона для витрины</span>
+                    </div>
+                  </div>
+                </details>
                 <label class="text-xs text-zinc-600">ФИО клиента<input id="ti-fio" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" /></label>
                 <label class="text-xs text-zinc-600">Телефон клиента<input id="ti-phone" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" /></label>
               </div>
               <div id="ti-offer-note" class="text-[11px]"></div>
-              <button onclick="tiAccept()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Принять на склад и распечатать ценник</button>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl bg-violet-50 border border-violet-200 cursor-pointer">
+                <input id="ti-credit" type="checkbox" onchange="tiCreditToggle()" class="accent-violet-600 w-5 h-5 mt-0.5" />
+                <span class="text-xs"><b class="text-violet-900">Клиент берёт у нас телефон — зачесть в покупку</b><br><span class="text-violet-800/80">Деньги клиенту не выдаём: после приёмки откроется касса, сумма выкупа уже будет вычтена из чека.</span></span>
+              </label>
+              <button id="ti-accept-btn" onclick="tiAccept()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-bold cursor-pointer">Принять и выдать деньги клиенту</button>
             </div>
           </div>
           <div id="ti-admin" class="card p-4 space-y-3 hidden">
@@ -1801,13 +1828,14 @@
       const d = Object.assign({}, base, raw || {});
       ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
       // Фото из отдельных телефонов переносим в фото модели (одно на все объёмы памяти)
-      d.stock.forEach(x => {
+      if (!d.photosMigrated) d.stock.forEach(x => {
         if (x.photo && x.cat === 'iphone') {
           const k = photoKey(x);
           if (!d.modelPhotos.some(p => p.id === k)) d.modelPhotos.push({ id: k, src: x.photo, label: photoLabelOf(x), at: nowStr(), by: 'перенос' });
           x.photo = '';
         }
       });
+      d.photosMigrated = true;
       if (!d.intakeModels.length) d.intakeModels = base.intakeModels;
       d.intakeGroupLabels = Object.assign({}, base.intakeGroupLabels, d.intakeGroupLabels || {});
       d.modelProfiles = d.modelProfiles || base.modelProfiles;
@@ -5069,6 +5097,7 @@
         document.getElementById('pos-workspace').classList.remove('hidden');
         renderPosCatalog();
         renderCart();
+        renderPosTradeIn();
       } else {
         badge.className = 'px-2.5 py-1 rounded-full font-medium bg-amber-50 text-amber-700';
         badge.textContent = 'Смена закрыта';
@@ -5086,16 +5115,65 @@
       notify('Смена открыта');
     }
 
+    function shiftCashReport(userId, openedAt) {
+      const sales = db.sales.filter(x => x.sellerId === userId && x.shiftOpenedAt === openedAt);
+      const cashSales = sales.reduce((a, x) => a + (x.cashPaid || (x.payMode === 'cash' && !x.tradeInCredit ? x.totalPaid : 0)), 0);
+      const bank = sales.reduce((a, x) => a + (x.bankWithFee || 0), 0);
+      const credit = sales.reduce((a, x) => a + (x.tradeInCredit || 0), 0);
+      const tiCash = db.docs.filter(d => d.type === 'tradein' && d.status === 'posted' && d.payoutMode === 'cash' && d.payoutBy === userId && d.shiftOpenedAt === openedAt).reduce((a, d) => a + (d.paid || 0), 0);
+      const rets = (db.returns || []).filter(r => r.actorId === userId && r.shiftOpenedAt === openedAt);
+      const cashRefunds = rets.reduce((a, r) => { const sl = db.sales.find(x => x.id === r.saleId); const share = sl && sl.totalPaid ? Math.max(0, sl.cashPaid || 0) / sl.totalPaid : 1; return a + Math.round((r.refundAmount || 0) * share); }, 0);
+      const pending = db.docs.filter(d => d.type === 'tradein' && d.status === 'posted' && d.payoutMode === 'credit' && !d.creditSaleId && d.payoutBy === userId);
+      return { sales, cashSales, bank, credit, tiCash, cashRefunds, pending, expected: cashSales - tiCash - cashRefunds };
+    }
     function closeShift() {
       const shift = db.shifts[sessionUser.id];
       if (!shift) return;
-      const mySales = db.sales.filter(s => s.sellerId === sessionUser.id && s.shiftOpenedAt === shift.openedAt);
-      const totalSum = mySales.reduce((acc, s) => acc + s.totalPaid, 0);
-      alert(`ОТЧЁТ СМЕНЫ\nСотрудник: ${sessionUser.name}\nОткрыта: ${shift.openedAt}\nЗакрыта: ${nowStr()}\nЧеков: ${mySales.length}\nОборот за смену: ${fmt(totalSum)}`);
+      const R = shiftCashReport(sessionUser.id, shift.openedAt);
+      const turnover = R.sales.reduce((a, x) => a + x.totalPaid, 0);
+      const row = (l, v, cls = '') => `<div class="flex justify-between py-1.5 ${cls}"><span>${l}</span><b class="num">${v}</b></div>`;
+      openGenModal(`${modalHead('Закрытие смены', `${escH(sessionUser.name)} • с ${escH(shift.openedAt)}`)}
+        <div class="p-5 space-y-4">
+          ${R.pending.length ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><b>Есть незачтённый trade-in (${R.pending.length})</b> — клиент сдал телефон, но покупку не оформили. Зачтите его в кассе или выдайте деньги: <button onclick="closeGenModal(); openTradeInPicker()" class="underline font-semibold cursor-pointer">открыть</button></div>` : ''}
+          <div class="p-4 rounded-2xl text-white" style="background:linear-gradient(135deg,#0b1838,#1e40af)">
+            <div class="text-xs opacity-80">Наличные за смену — должно быть в кассе</div>
+            <div class="text-3xl font-extrabold num mt-1">${fmt(R.expected)}</div>
+            <div class="text-[11px] opacity-70 mt-1">без учёта размена на начало дня</div>
+          </div>
+          <div class="text-xs text-zinc-600 divide-y divide-zinc-100">
+            ${row('Продажи наличными / переводом', '+ ' + fmt(R.cashSales))}
+            ${R.tiCash ? row('Выдано клиентам за trade-in', '− ' + fmt(R.tiCash), 'text-rose-700') : ''}
+            ${R.cashRefunds ? row('Возвраты наличными', '− ' + fmt(R.cashRefunds), 'text-rose-700') : ''}
+            ${row('Через банк (рассрочка)', fmt(R.bank), 'text-zinc-400')}
+            ${R.credit ? row('Зачтено trade-in (без денег)', fmt(R.credit), 'text-zinc-400') : ''}
+            ${row(`Чеков: ${R.sales.length}`, 'оборот ' + fmt(turnover), 'text-zinc-400')}
+          </div>
+          <label class="block text-xs text-zinc-600">Пересчитали кассу? Впишите сумму (необязательно)
+            <input id="shift-counted" type="number" inputmode="numeric" oninput="const v=Number(this.value)||0, d=v-${R.expected}; document.getElementById('shift-diff').innerHTML = this.value ? (d === 0 ? '<span class=&quot;text-emerald-700 font-semibold&quot;>Всё сходится ✓</span>' : (d > 0 ? '<span class=&quot;text-amber-700 font-semibold&quot;>Излишек ' : '<span class=&quot;text-rose-700 font-semibold&quot;>Недостача ') + fmt(Math.abs(d)) + '</span>') : ''" class="mt-1 w-full px-3 py-2.5 text-sm font-bold border border-zinc-300 rounded-xl num" placeholder="${R.expected}" />
+          </label>
+          <div id="shift-diff" class="text-xs"></div>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Не закрывать</button>
+            <button onclick="confirmCloseShift()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Закрыть смену</button>
+          </div>
+        </div>`);
+    }
+    function confirmCloseShift() {
+      const shift = db.shifts[sessionUser.id];
+      if (!shift) return closeGenModal();
+      const R = shiftCashReport(sessionUser.id, shift.openedAt);
+      const countedRaw = ($('shift-counted') || {}).value;
+      const counted = countedRaw ? Number(countedRaw) || 0 : null;
+      const diff = counted == null ? '' : `, пересчитано ${fmt(counted)} (${counted - R.expected === 0 ? 'сходится' : (counted - R.expected > 0 ? 'излишек ' : 'недостача ') + fmt(Math.abs(counted - R.expected))})`;
+      const text = `Чеков: ${R.sales.length}. Наличные в кассе: ${fmt(R.expected)} (продажи ${fmt(R.cashSales)}${R.tiCash ? `, trade-in −${fmt(R.tiCash)}` : ''}${R.cashRefunds ? `, возвраты −${fmt(R.cashRefunds)}` : ''})${diff}. Банк: ${fmt(R.bank)}${R.credit ? `, зачёт trade-in: ${fmt(R.credit)}` : ''}`;
       delete db.shifts[sessionUser.id];
       cart = [];
-      logEvent('sales', 'Закрытие смены', `Чеков: ${mySales.length}, оборот: ${fmt(totalSum)}`);
+      posTradeIn = null;
+      logEvent('sales', 'Закрытие смены', text);
+      sendTelegramSaleNotification(`🧾 Смена закрыта: ${sessionUser.name}\n${text}`);
+      closeGenModal();
       initSalesTab();
+      notify('Смена закрыта');
     }
 
     function scanAvailableImei() {
@@ -5210,6 +5288,7 @@
         list.innerHTML = '<p class="text-xs text-zinc-400 py-6 text-center">Отсканируйте IMEI или выберите товар из списка</p>';
         document.getElementById('cart-base-sum').textContent = '0 ₸';
         if (paymentMode === 'cash') document.getElementById('input-cash-amount').value = '';
+        renderPosTradeIn();
         recalculatePayment();
         return;
       }
@@ -5242,7 +5321,8 @@
 
       document.getElementById('cart-base-sum').textContent = fmt(getCartBaseTotal());
       // Исправлено: при оплате наличными сумма подставляется сама при каждом изменении чека
-      if (paymentMode === 'cash') document.getElementById('input-cash-amount').value = getCartBaseTotal();
+      if (paymentMode === 'cash') document.getElementById('input-cash-amount').value = getCartBaseTotal() - tradeInCredit();
+      renderPosTradeIn();
       recalculatePayment();
     }
 
@@ -5258,13 +5338,80 @@
       document.getElementById('split-remainder-info').classList.toggle('hidden', mode !== 'split');
       document.getElementById('cash-part-label').textContent = mode === 'split' ? 'Часть наличными / переводом (₸)' : 'Сумма наличными / переводом (₸)';
 
-      if (mode === 'cash') document.getElementById('input-cash-amount').value = getCartBaseTotal();
+      if (mode === 'cash') document.getElementById('input-cash-amount').value = getCartBaseTotal() - tradeInCredit();
       else if (mode === 'split') document.getElementById('input-cash-amount').value = '';
       recalculatePayment();
     }
 
+    // --- ЗАЧЁТ TRADE-IN В ПОКУПКУ ---
+    let posTradeIn = null;
+    function pendingCreditTradeIns() {
+      return db.docs.filter(d => d.type === 'tradein' && d.status === 'posted' && d.payoutMode === 'credit' && !d.creditSaleId);
+    }
+    function posTradeInDoc() {
+      const d = posTradeIn ? db.docs.find(x => x.id === posTradeIn) : null;
+      if (!d || d.creditSaleId || d.status !== 'posted') { posTradeIn = null; return null; }
+      return d;
+    }
+    function tradeInCredit() { const d = posTradeInDoc(); return d ? (d.paid || 0) : 0; }
+    function tradeInTitle(d) { const l = (d.lines || [])[0]; return l ? `${l.title}${l.units && l.units[0] ? ' • ' + l.units[0].imei : ''}` : ''; }
+    function renderPosTradeIn() {
+      const d = posTradeInDoc();
+      const box = $('pos-ti-box'), add = $('pos-ti-add');
+      if (!box) return;
+      box.classList.toggle('hidden', !d);
+      box.classList.toggle('flex', !!d);
+      if (d) $('pos-ti-text').innerHTML = `<b class="num">−${fmt(d.paid)}</b> • ${escH(d.clientName || '')}<div class="text-[11px] opacity-80">${escH(tradeInTitle(d))}</div>`;
+      const pend = pendingCreditTradeIns().filter(x => x.id !== posTradeIn);
+      add.classList.toggle('hidden', !!d || !pend.length);
+      $('pos-ti-count').textContent = pend.length ? `(${pend.length})` : '';
+    }
+    function attachTradeIn(id) {
+      const d = db.docs.find(x => x.id === id);
+      if (!d) return;
+      posTradeIn = id;
+      if (!$('client-fio').value.trim() && d.clientName) $('client-fio').value = d.clientName;
+      if (!$('client-phone').value.trim() && d.clientPhone) $('client-phone').value = d.clientPhone;
+      closeGenModal();
+      if (paymentMode === 'cash') $('input-cash-amount').value = getCartBaseTotal() - tradeInCredit();
+      renderPosTradeIn();
+      recalculatePayment();
+    }
+    function detachTradeIn() {
+      posTradeIn = null;
+      if (paymentMode === 'cash') $('input-cash-amount').value = getCartBaseTotal() || '';
+      renderPosTradeIn();
+      recalculatePayment();
+    }
+    function openTradeInPicker() {
+      const list = pendingCreditTradeIns();
+      openGenModal(`${modalHead('Зачесть trade-in', 'Телефоны, принятые у клиентов в зачёт покупки')}
+        <div class="p-5 space-y-2">${list.length ? list.map(d => `
+          <div class="p-3 rounded-xl border border-zinc-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="min-w-0"><div class="font-semibold text-zinc-900">${escH(d.clientName || 'Клиент')} • <span class="num">${fmt(d.paid)}</span></div><div class="text-zinc-500">${escH(tradeInTitle(d))} • ${escH(d.createdAt || '')}</div></div>
+            <div class="flex gap-1.5">
+              <button onclick="attachTradeIn('${d.id}')" class="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-semibold cursor-pointer">Зачесть</button>
+              <button onclick="payoutTradeInCash('${d.id}')" class="px-3 py-1.5 rounded-lg border border-zinc-300 font-semibold cursor-pointer">Выдать наличными</button>
+            </div>
+          </div>`).join('') : '<div class="text-xs text-zinc-400 py-6 text-center">Нет незачтённых trade-in</div>'}</div>`);
+    }
+    // клиент передумал покупать — выдаём деньги за телефон
+    function payoutTradeInCash(id) {
+      const d = db.docs.find(x => x.id === id);
+      if (!d || !confirm(`Выдать клиенту ${d.clientName || ''} ${fmt(d.paid)} наличными?`)) return;
+      d.payoutMode = 'cash';
+      d.payoutBy = sessionUser.id;
+      d.shiftOpenedAt = (db.shifts[sessionUser.id] || {}).openedAt || '';
+      logEvent('sales', `Выплата за trade-in ${d.num}`, `${d.clientName || ''}: ${fmt(d.paid)} наличными (вместо зачёта)`);
+      closeGenModal();
+      renderPosTradeIn();
+      notify('Выплата отмечена — учтётся в отчёте смены');
+    }
+
     function recalculatePayment() {
       const baseTotal = getCartBaseTotal();
+      const credit = Math.min(tradeInCredit(), Infinity);
+      const due = baseTotal - credit; // сколько клиент доплачивает деньгами (может быть < 0 — тогда выдаём разницу)
       const rateKey = document.getElementById('select-bank-plan').value;
       const rateObj = db.bankRates[rateKey] || { markup: 0, commission: 0 };
       const markupPct = Number(rateObj.markup) || 0;
@@ -5275,22 +5422,24 @@
       let bankWithFee = 0;
       let bankFeeAmount = 0;
       let valid = baseTotal > 0 && cart.length > 0;
+      if (due < 0 && paymentMode !== 'cash') { setPaymentMode('cash'); return recalculatePayment(); }
 
       if (paymentMode === 'cash') {
-        cashPaid = Number(document.getElementById('input-cash-amount').value) || 0;
-        if (cashPaid !== baseTotal) valid = false;
+        cashPaid = due < 0 ? due : (Number(document.getElementById('input-cash-amount').value) || 0);
+        if (cashPaid !== due) valid = false;
         // При наличной оплате банковского налога/комиссии нет (0 ₸)
         bankWithFee = 0;
         bankFeeAmount = 0;
       } else if (paymentMode === 'bank') {
-        bankBase = baseTotal;
+        bankBase = due;
+        if (due <= 0) valid = false;
         // Добавляем процент рассрочки банка (например, +18.5%)
         bankWithFee = Math.round(bankBase * (1 + markupPct / 100));
         // Для чистого дохода от полной суммы с рассрочкой отнимаем комиссию банка (например, 15.5%)
         bankFeeAmount = Math.round(bankWithFee * (commPct / 100));
       } else if (paymentMode === 'split') {
         cashPaid = Number(document.getElementById('input-cash-amount').value) || 0;
-        bankBase = baseTotal - cashPaid;
+        bankBase = due - cashPaid;
         document.getElementById('split-base-remainder').textContent = fmt(Math.max(0, bankBase));
         if (cashPaid < 0 || bankBase <= 0) valid = false;
         else {
@@ -5300,10 +5449,14 @@
         }
       }
 
-      const finalTotal = cashPaid + bankWithFee;
+      const finalTotal = cashPaid + bankWithFee + credit; // полная стоимость покупки (деньги + зачёт)
       document.getElementById('calc-cash-out').textContent = fmt(cashPaid);
       document.getElementById('calc-bank-out').textContent = fmt(bankWithFee);
-      document.getElementById('calc-total-out').textContent = fmt(finalTotal);
+      const tiRow = document.getElementById('calc-ti-row');
+      tiRow.classList.toggle('hidden', !credit); tiRow.classList.toggle('flex', !!credit);
+      document.getElementById('calc-ti-out').textContent = '−' + fmt(credit);
+      document.getElementById('calc-total-label').textContent = due < 0 ? 'Выдать клиенту разницу:' : credit ? 'Доплата клиента:' : 'Итого к оплате:';
+      document.getElementById('calc-total-out').textContent = fmt(Math.abs(cashPaid + bankWithFee));
 
       const statusEl = document.getElementById('payment-match-status');
       if (!cart.length) {
@@ -5317,7 +5470,7 @@
       }
 
       document.getElementById('btn-complete-sale').disabled = !valid;
-      return { baseTotal, cashPaid, bankWithFee, bankFeeAmount, finalTotal, rateKey, markupPct, commPct };
+      return { baseTotal, cashPaid, bankWithFee, bankFeeAmount, finalTotal, rateKey, markupPct, commPct, credit, due };
     }
 
     function completeSale() {
@@ -5348,9 +5501,10 @@
         if (stockItem) stockItem.qty = Math.max(0, stockItem.qty - c.qty);
       });
 
-      const payLabel = paymentMode === 'cash' ? 'Нал / Перевод' :
+      const tiDoc = posTradeInDoc();
+      const payLabel = (tiDoc ? `Trade-in −${fmt(calc.credit)} + ` : '') + (paymentMode === 'cash' ? (calc.cashPaid < 0 ? `выдано клиенту ${fmt(-calc.cashPaid)}` : 'Нал / Перевод') :
         paymentMode === 'bank' ? `Рассрочка (${document.getElementById('select-bank-plan').selectedOptions[0].text})` :
-        `Сложная (Нал ${fmt(calc.cashPaid)} + ${document.getElementById('select-bank-plan').selectedOptions[0].text})`;
+        `Сложная (Нал ${fmt(calc.cashPaid)} + ${document.getElementById('select-bank-plan').selectedOptions[0].text})`);
 
       const totalCost = cart.reduce((s, i) => s + (i.cost || 0) * i.qty, 0);
 
@@ -5373,6 +5527,8 @@
         bankCommPct: calc.commPct,
         totalCost,
         totalPaid: calc.finalTotal,
+        tradeInCredit: calc.credit || 0,
+        tradeInDocId: tiDoc ? tiDoc.id : '',
         items: cart.map(c => ({
           stockId: c.stockId,
           title: c.title,
@@ -5390,6 +5546,7 @@
         }))
       };
 
+      if (tiDoc) { tiDoc.creditSaleId = saleRecord.id; tiDoc.creditSaleNum = saleRecord.num; tiDoc.creditUsedAt = nowStr(); posTradeIn = null; }
       db.sales.unshift(saleRecord);
       logEvent('sales', `Продажа ${saleRecord.num}`, `Сумма: ${fmt(saleRecord.totalPaid)} (${payLabel}), клиент: ${fio} (${phone})`);
       sendTelegramSaleNotification(`🔔 Новая продажа ${saleRecord.num}\n🕒 ${saleRecord.date}\n👤 Сотрудник: ${saleRecord.sellerName}\n👥 Клиент: ${fio} (${phone})\n💳 ${payLabel}\n💰 Итого: ${fmt(saleRecord.totalPaid)}`);
@@ -5770,6 +5927,7 @@
         isoDate: todayIso(),
         actorId: sessionUser.id,
         actorName: sessionUser.name,
+        shiftOpenedAt: (db.shifts[sessionUser.id] || {}).openedAt || '',
         reason,
         stockAction,
         refundAmount,
@@ -6557,6 +6715,15 @@
         tbody.appendChild(tr);
       });
 
+      if (sale.tradeInCredit) {
+        const td = db.docs.find(x => x.id === sale.tradeInDocId);
+        const trT = document.createElement('tr');
+        trT.innerHTML = `<td class="border border-black py-1.5 px-2 text-center">—</td>
+          <td colspan="3" class="border border-black py-1.5 px-2">Trade-in есептеу / Зачёт trade-in: ${escH(td ? tradeInTitle(td) : '')}</td>
+          <td class="border border-black py-1.5 px-2 text-right font-semibold">− ${fmt(sale.tradeInCredit)}</td>`;
+        tbody.appendChild(trT);
+        document.getElementById('rcpt-total').textContent = fmt(sale.totalPaid - sale.tradeInCredit);
+      }
       const modal = document.getElementById('print-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -7107,6 +7274,7 @@
       box.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[11px] text-emerald-800">Диапазон выкупа (${TI_COLS[band]})</div><div class="text-lg font-black text-emerald-800">${c.min === c.max ? fmt(c.min) : fmt(c.min) + ' – ' + fmt(c.max)}</div>${note}</div>`;
       document.getElementById('ti-offer').value = c.min;
       document.getElementById('ti-accept').classList.remove('hidden');
+      tiFillColors(model);
       tiCheckOffer();
     }
     function tiCheckOffer() {
@@ -7115,6 +7283,31 @@
       n.className = 'text-[11px] ' + (v > tiCur.c.max || v < tiCur.c.min ? 'text-rose-600' : 'text-zinc-500');
       n.textContent = v > tiCur.c.max ? (sessionUser.role === 'admin' ? 'Выше диапазона (доступно начальнику)' : 'Выше верхней границы: нужно согласование начальника')
         : v < tiCur.c.min ? 'Ниже диапазона' : 'В пределах диапазона';
+    }
+    let tiPhotoData = '';
+    function tiFillColors(model) {
+      const base = (/^(iPhone\s*\d+)/i.exec(model || '') || [])[1] || '';
+      const prof = Object.keys(db.modelProfiles).find(k => k.toLowerCase() === base.toLowerCase());
+      const colors = prof ? db.modelProfiles[prof].colors || [] : [];
+      const sel = document.getElementById('ti-color-sel');
+      const prev = document.getElementById('ti-color').value;
+      sel.innerHTML = `<option value="">— выберите цвет —</option>` + colors.map(c => `<option ${c === prev ? 'selected' : ''}>${escH(c)}</option>`).join('') + `<option value="__other">Другой…</option>`;
+      if (prev && !colors.includes(prev)) { sel.value = '__other'; document.getElementById('ti-color').classList.remove('hidden'); }
+      else document.getElementById('ti-color').classList.toggle('hidden', !!colors.length);
+      if (!colors.length) sel.classList.add('hidden'); else sel.classList.remove('hidden');
+    }
+    async function tiPhotoFile(e) {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try {
+        tiPhotoData = await compressImage(f);
+        document.getElementById('ti-photo-thumb').innerHTML = `<img src="${tiPhotoData}" class="w-full h-full object-cover" />`;
+      } catch (err) { notify('Не удалось прочитать фото', true); }
+    }
+    function tiCreditToggle() {
+      const on = document.getElementById('ti-credit').checked;
+      document.getElementById('ti-accept-btn').textContent = on ? 'Принять и перейти к продаже →' : 'Принять и выдать деньги клиенту';
     }
     function tiAccept() {
       if (!tiCur) return;
@@ -7127,6 +7320,9 @@
       if (!/^\d{15}$/.test(imei)) return notify('IMEI должен состоять из 15 цифр', true);
       if (db.stock.some(x => x.imei === imei && x.qty > 0)) return notify('Устройство с таким IMEI уже на складе', true);
       if (g('ti-fio').length < 3) return notify('Укажите ФИО клиента', true);
+      const imei2 = g('ti-imei2').replace(/\D/g, ''), serial = g('ti-serial').toUpperCase();
+      if (imei2 && !/^\d{15}$/.test(imei2)) return notify('IMEI 2 должен состоять из 15 цифр', true);
+      const credit = document.getElementById('ti-credit').checked;
       const isNew = tiCur.band === 7, batt = isNew || tiCur.band === 6 ? 100 : (Number(g('ti-batt')) || 0);
       const simTxt = { any: '', esim: 'eSIM', sim: 'SIM + eSIM' }[document.getElementById('ti-sim').value];
       const color = g('ti-color');
@@ -7135,20 +7331,36 @@
         title: tiCur.row.model + (color ? ' ' + color : ''),
         meta: [simTxt, isNew ? 'Новый' : `Б/У, АКБ ${batt}%`].filter(Boolean).join(' • '),
         color, battery: batt, cost: offer, retail, allowGift: false, photo: '',
-        units: [{ imei, imei2: '', serial: '' }]
+        units: [{ imei, imei2, serial }]
       };
       // Выкуп оформляется документом «Trade-in» — виден в журнале приёмки вместе с накладными
-      const d = { id: uid('doc'), num: nextNum('doc', 'ПН-'), type: 'tradein', status: 'draft', supplierId: NO_SUPPLIER, clientName: g('ti-fio'), clientPhone: g('ti-phone'), extNumber: '', date: todayIso(), comment: 'Выкуп у клиента', lines: [line], paid: offer, paidMethod: 'cash', createdAt: nowStr(), createdBy: sessionUser.name };
+      const d = { id: uid('doc'), num: nextNum('doc', 'ПН-'), type: 'tradein', status: 'draft', supplierId: NO_SUPPLIER, clientName: g('ti-fio'), clientPhone: g('ti-phone'), extNumber: '', date: todayIso(), comment: credit ? 'Выкуп у клиента в зачёт покупки' : 'Выкуп у клиента', lines: [line], paid: offer, paidMethod: 'cash', createdAt: nowStr(), createdBy: sessionUser.name,
+        payoutMode: credit ? 'credit' : 'cash', payoutBy: sessionUser.id, shiftOpenedAt: (db.shifts[sessionUser.id] || {}).openedAt || '' };
       db.docs.unshift(d);
       const err = postDocObject(d);
       if (err) { db.docs = db.docs.filter(x => x.id !== d.id); return notify(err, true); }
       const item = db.stock.find(x => x.id === line.units[0].stockId);
       item.source = 'trade-in';
+      if (tiPhotoData) item.photo = tiPhotoData; // реальное фото именно этого телефона
       ensureSku(item);
       logEvent('stock', `Приёмка trade-in ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}`);
-      ['ti-retail', 'ti-imei', 'ti-color', 'ti-fio', 'ti-phone'].forEach(i => document.getElementById(i).value = '');
+      const client = { fio: g('ti-fio'), phone: g('ti-phone') };
+      ['ti-retail', 'ti-imei', 'ti-imei2', 'ti-serial', 'ti-color', 'ti-fio', 'ti-phone'].forEach(i => document.getElementById(i).value = '');
+      tiPhotoData = ''; document.getElementById('ti-photo-thumb').innerHTML = 'нет фото';
+      document.getElementById('ti-credit').checked = false; tiCreditToggle();
       tiCalc();
-      notify(`Устройство принято (${d.num})`);
+      if (credit) {
+        // сразу в кассу: смена открывается сама, зачёт и клиент уже подставлены
+        openSection('sales');
+        if (!db.shifts[sessionUser.id]) openShift();
+        posTradeIn = d.id;
+        $('client-fio').value = client.fio; $('client-phone').value = client.phone;
+        renderCart();
+        notify(`Trade-in ${fmt(offer)} в зачёте — отсканируйте телефон, который берёт клиент`);
+        setTimeout(() => $('pos-search-input').focus(), 200);
+        return;
+      }
+      notify(`Устройство принято (${d.num}). Выдайте клиенту ${fmt(offer)}`);
       openLabelModal(item.id);
     }
     function tiCellShow(c) { return !c ? '<span class="text-zinc-300">—</span>' : c.no ? '<span class="text-zinc-400">не берём</span>' : c.min === c.max ? c.min / 1000 : `${c.min / 1000}–${c.max / 1000}`; }
