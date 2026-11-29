@@ -635,6 +635,23 @@
                 </div>
                 <div id="cart-items-list" class="space-y-2"></div>
               </div>
+
+              <div class="card overflow-hidden">
+                <div class="px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Чеки смены</span>
+                    <span id="pos-shift-summary" class="ml-2 text-xs text-zinc-500"></span>
+                  </div>
+                  <button onclick="openSection('history')" class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">Все чеки →</button>
+                </div>
+                <div class="px-4 pb-3">
+                  <div class="relative">
+                    <svg class="ico absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input id="pos-receipt-q" type="text" oninput="renderPosReceipts()" placeholder="Найти любой чек: номер, IMEI, телефон клиента…" class="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-xl" />
+                  </div>
+                </div>
+                <div id="pos-receipts"></div>
+              </div>
             </div>
 
             <div class="lg:col-span-5 space-y-4">
@@ -1121,9 +1138,12 @@
             </div>
           </div>
 
-          <div class="space-y-2.5">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500 px-1">Чеки за выбранный период и оформление возврата</h3>
-            <div id="sales-history-list" class="space-y-2.5"></div>
+          <div class="card overflow-hidden">
+            <div class="px-4 pt-4 pb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Журнал чеков</h3>
+              <span class="text-[11px] text-zinc-400">Нажмите на чек — откроется карточка: печать, возврат, исправление</span>
+            </div>
+            <div id="sales-history-list"></div>
           </div>
         </section>
         <!-- ================= 5. БАНКИ, КОМИССИИ И ЧИСТЫЙ ДОХОД (ТОЛЬКО НАЧАЛЬНИК) ================= -->
@@ -2713,7 +2733,7 @@
         case 'dashboard': renderDashboard(); break;
         case 'stock': if (!typing) renderStockView(); break;
         case 'history': if (!typing) renderSalesHistory(); break;
-        case 'sales': renderPosCatalog(); break;
+        case 'sales': renderPosCatalog(); if (!typing) renderPosReceipts(); break;
         case 'employees': renderEmployees(); break;
         case 'audit': renderAudit(); break;
         case 'intake': if (intakeTab === 'journal' && !typing) renderJournal(); if (intakeTab === 'suppliers' && !typing) renderSuppliers(); break;
@@ -5098,6 +5118,7 @@
         renderPosCatalog();
         renderCart();
         renderPosTradeIn();
+        renderPosReceipts();
       } else {
         badge.className = 'px-2.5 py-1 rounded-full font-medium bg-amber-50 text-amber-700';
         badge.textContent = 'Смена закрыта';
@@ -5556,6 +5577,7 @@
       phoneInput.value = '';
       renderCart();
       renderPosCatalog();
+      renderPosReceipts();
       openPrintReceipt(saleRecord);
       notify('Продажа оформлена');
     }
@@ -5687,10 +5709,13 @@
       let rowCounter = 0;
 
       salesInPeriod.forEach(s => {
-        s.items.forEach(it => {
+        const pl = salePaidLines(s);
+        s.items.forEach((it, ix) => {
           rowCounter++;
           const itemCost = (it.cost || 0) * it.qty;
-          const itemProfit = it.lineTotal - itemCost;
+          const paidIt = pl[ix];
+          const feeShare = s.bankFeeAmount && s.totalPaid ? Math.round(s.bankFeeAmount * paidIt / s.totalPaid) : 0;
+          const itemProfit = paidIt - itemCost - feeShare;
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td class="py-2 px-3 font-mono text-[11px] text-zinc-500 whitespace-nowrap">${escH(s.date)}</td>
@@ -5701,8 +5726,8 @@
             </td>
             <td class="py-2 px-3 text-center font-bold">${it.qty} шт.</td>
             <td class="py-2 px-3 text-zinc-600">${escH(s.payLabel)}</td>
-            <td class="py-2 px-3 text-right font-bold text-zinc-900">${fmt(it.lineTotal)}</td>
-            ${isAdmin ? `<td class="py-2 px-3 text-right text-[11px]">Закуп: ${fmt(itemCost)}<div class="font-bold text-emerald-700">+${fmt(itemProfit)}</div></td>` : ''}
+            <td class="py-2 px-3 text-right font-bold text-zinc-900 whitespace-nowrap">${fmt(paidIt)}</td>
+            ${isAdmin ? `<td class="py-2 px-3 text-right text-[11px] whitespace-nowrap">Закуп: ${fmt(itemCost)}${feeShare ? `<div class="text-amber-700">банк −${fmt(feeShare)}</div>` : ''}<div class="font-bold ${itemProfit < 0 ? 'text-rose-600' : 'text-emerald-700'}">${itemProfit >= 0 ? '+' : ''}${fmt(itemProfit)}</div></td>` : ''}
           `;
           tbody.appendChild(tr);
         });
@@ -5726,17 +5751,17 @@
 
       document.getElementById('period-rows-count').textContent = `${rowCounter} поз.`;
       const mob = [];
-      salesInPeriod.forEach(s => s.items.forEach(it => mob.push(`
+      salesInPeriod.forEach(s => { const pl = salePaidLines(s); s.items.forEach((it, ix) => { const paidIt = pl[ix], fee = s.bankFeeAmount && s.totalPaid ? Math.round(s.bankFeeAmount * paidIt / s.totalPaid) : 0; mob.push(`
         <div class="py-3 flex justify-between gap-3">
           <div class="min-w-0">
             <div class="text-sm font-semibold text-zinc-900 leading-snug">${escH(it.title)}${it.qty > 1 ? ` ×${it.qty}` : ''}${it.isGift ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">Подарок</span>' : ''}</div>
             <div class="text-[11px] text-zinc-500 mt-0.5">${escH(s.num || s.id)} • ${escH((s.date || '').slice(0, 16))} • ${escH(s.payLabel)}</div>
           </div>
           <div class="text-right shrink-0">
-            <div class="text-sm font-bold text-zinc-900 num">${fmt(it.lineTotal)}</div>
-            ${isAdmin ? `<div class="text-[11px] font-semibold text-emerald-700 num">+${fmt(it.lineTotal - (it.cost || 0) * it.qty)}</div>` : ''}
+            <div class="text-sm font-bold text-zinc-900 num">${fmt(paidIt)}</div>
+            ${isAdmin ? `<div class="text-[11px] font-semibold text-emerald-700 num">+${fmt(paidIt - (it.cost || 0) * it.qty - fee)}</div>` : ''}
           </div>
-        </div>`)));
+        </div>`); }); });
       returnsInPeriod.forEach(r => mob.push(`
         <div class="py-3 flex justify-between gap-3">
           <div class="min-w-0"><div class="text-sm font-semibold text-rose-700 leading-snug">Возврат: ${escH(r.itemsSummary)}</div>
@@ -5748,41 +5773,135 @@
         tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-zinc-400">За выбранный период операций не найдено</td></tr>`;
       }
 
-      const listBox = document.getElementById('sales-history-list');
-      listBox.innerHTML = '';
-      if (!salesInPeriod.length) {
-        listBox.innerHTML = '<div class="card p-6 text-center text-xs text-zinc-400">Чеков за выбранный период нет</div>';
-        return;
-      }
-
-      salesInPeriod.forEach(sale => {
-        const hasReturnable = sale.items.some(i => (i.qty - (i.returnedQty || 0)) > 0);
-        const card = document.createElement('div');
-        card.className = 'card p-4 flex flex-wrap items-center justify-between gap-3 text-xs';
-        card.innerHTML = `
-          <div class="space-y-1">
-            <div class="font-bold text-sm text-zinc-900 flex items-center gap-2">
-              <span>${escH(sale.num || sale.id)} • ${fmt(sale.totalPaid)}</span>
-              ${sale.hasReturns ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-semibold">Есть возврат</span>' : ''}
-              ${(sale.corrections || []).length ? `<span title="${escH(sale.corrections.map(c => c.at + ': ' + c.from + ' → ' + c.to + ' (' + c.by + ')').join('\n'))}" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold">Исправлен</span>` : ''}
-            </div>
-            <div class="text-zinc-600">Клиент: <b>${escH(sale.clientName)}</b> (${escH(sale.clientPhone)}) • Сотрудник: ${escH(sale.sellerName)}</div>
-            <div class="text-zinc-500">${sale.items.map(i => `${escH(i.title)} [${escH(i.imei)}] ×${i.qty}${i.returnedQty ? ` (возврат: ${i.returnedQty})` : ''}`).join(', ')}</div>
-            <div class="text-[11px] text-zinc-400 font-mono">${escH(sale.date)} • ${escH(sale.payLabel)}</div>
-          </div>
-          <div class="flex items-center gap-2">
-            ${isAdmin ? `<button onclick="openFixSale('${sale.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold cursor-pointer">✏️ Исправить чек</button>` : ''}
-            ${hasReturnable ? `<button onclick="openReturnModal('${sale.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer">↩️ Оформить возврат</button>` : ''}
-            <button onclick="openPrintReceipt(db.sales.find(x => x.id === '${sale.id}'))" class="px-3 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 font-semibold cursor-pointer">
-              Чек и гарантия
-            </button>
-          </div>
-        `;
-        listBox.appendChild(card);
-      });
+      document.getElementById('sales-history-list').innerHTML = salesTableHtml(salesInPeriod, { showSeller: isAdmin, empty: 'Чеков за выбранный период нет' });
     }
 
     // --- ЧАСТИЧНЫЙ И ПОЛНЫЙ ВОЗВРАТ ТОВАРОВ ПО ЧЕКУ ---
+    // ======== ЖУРНАЛ ЧЕКОВ И КАРТОЧКА ЧЕКА ========
+    function payShort(s) {
+      const parts = [];
+      if (s.tradeInCredit) parts.push('Trade-in');
+      if (s.payMode === 'bank') parts.push((s.payLabel.match(/\(([^)]+)\)\s*$/) || [])[1] || 'Рассрочка');
+      else if (s.payMode === 'split') parts.push('Нал + банк');
+      else parts.push(s.cashPaid < 0 ? 'Выдано клиенту' : 'Нал / перевод');
+      return parts.join(' + ');
+    }
+    function saleBadges(s) {
+      return `${s.hasReturns ? '<span class="px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-semibold">возврат</span>' : ''}${(s.corrections || []).length ? '<span class="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-semibold">исправлен</span>' : ''}`;
+    }
+    function saleItemsShort(s) {
+      const t = s.items.map(i => i.title + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
+      return t;
+    }
+    function salesTableHtml(list, opt = {}) {
+      if (!list.length) return `<div class="px-4 pb-8 pt-4 text-center text-xs text-zinc-400">${opt.empty || 'Чеков нет'}</div>`;
+      const limit = opt.limit || 500;
+      const rows = list.slice(0, limit);
+      const desk = `<div class="hidden md:block overflow-x-auto"><table class="w-full text-xs">
+        <thead><tr class="bg-zinc-50 border-y border-zinc-200 text-[11px] uppercase tracking-wide text-zinc-500 text-left">
+          <th class="py-2.5 px-4 font-semibold">${opt.timeOnly ? 'Время' : 'Дата'}</th><th class="py-2.5 px-3 font-semibold">Номер</th>${opt.compact ? '' : '<th class="py-2.5 px-3 font-semibold">Клиент</th>'}<th class="py-2.5 px-3 font-semibold">Товары</th>${opt.compact ? '' : '<th class="py-2.5 px-3 font-semibold">Оплата</th>'}<th class="py-2.5 px-3 font-semibold text-right">Сумма</th>${opt.showSeller ? '<th class="py-2.5 px-4 font-semibold">Продавец</th>' : ''}
+        </tr></thead>
+        <tbody class="divide-y divide-zinc-100">${rows.map(s => `
+          <tr onclick="openSaleView('${s.id}')" class="cursor-pointer hover:bg-blue-50/50">
+            <td class="py-2.5 px-4 whitespace-nowrap num text-zinc-600">${escH(opt.timeOnly ? (s.date || '').split(' ')[1] || '' : (s.date || '').slice(0, 16))}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap"><span class="font-mono font-semibold text-zinc-900">${escH(s.num || s.id)}</span> ${saleBadges(s)}</td>
+            ${opt.compact ? '' : `<td class="py-2.5 px-3 max-w-[180px] truncate">${escH(s.clientName)}</td>`}
+            <td class="py-2.5 px-3 max-w-[260px] truncate text-zinc-600" title="${escH(saleItemsShort(s) + ' • ' + s.clientName)}">${escH(saleItemsShort(s))}${opt.compact ? `<div class="text-[11px] text-zinc-400 truncate">${escH(s.clientName)} • ${escH(payShort(s))}</div>` : ''}</td>
+            ${opt.compact ? '' : `<td class="py-2.5 px-3 whitespace-nowrap text-zinc-600">${escH(payShort(s))}</td>`}
+            <td class="py-2.5 px-3 text-right font-bold text-zinc-900 num whitespace-nowrap">${fmt(s.totalPaid)}</td>
+            ${opt.showSeller ? `<td class="py-2.5 px-4 whitespace-nowrap text-zinc-500">${escH(s.sellerName)}</td>` : ''}
+          </tr>`).join('')}</tbody></table></div>`;
+      const mob = `<div class="md:hidden divide-y divide-zinc-100 border-t border-zinc-100">${rows.map(s => `
+        <button onclick="openSaleView('${s.id}')" class="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-blue-50/40 cursor-pointer">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5"><span class="font-mono text-[13px] font-semibold text-zinc-900">${escH(s.num || s.id)}</span>${saleBadges(s)}</div>
+            <div class="text-[13px] text-zinc-700 truncate">${escH(saleItemsShort(s))}</div>
+            <div class="text-[11px] text-zinc-400 truncate">${escH((s.date || '').slice(0, 16))} • ${escH(s.clientName)} • ${escH(payShort(s))}</div>
+          </div>
+          <div class="text-right shrink-0"><div class="text-sm font-bold text-zinc-900 num">${fmt(s.totalPaid)}</div><div class="text-zinc-300 text-lg leading-none">›</div></div>
+        </button>`).join('')}</div>`;
+      const more = list.length > limit ? `<div class="px-4 py-2 text-[11px] text-zinc-400 border-t border-zinc-100">Показаны последние ${limit} из ${list.length}</div>` : '';
+      return desk + mob + more;
+    }
+
+    function openSaleView(id) {
+      const s = db.sales.find(x => x.id === id);
+      if (!s) return;
+      const admin = isAdmin();
+      const paid = salePaidLines(s);
+      const rets = (db.returns || []).filter(r => r.saleId === s.id);
+      const canReturn = s.items.some(i => (i.qty - (i.returnedQty || 0)) > 0);
+      const td = s.tradeInDocId ? db.docs.find(x => x.id === s.tradeInDocId) : null;
+      const money = (s.cashPaid || 0) + (s.bankWithFee || 0);
+      const kv = (l, v, cls = '') => `<div class="flex justify-between gap-3 py-1.5 ${cls}"><span class="text-zinc-500">${l}</span><span class="font-semibold text-right num">${v}</span></div>`;
+      openGenModal(`
+        <div class="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-zinc-100 px-5 pt-4 pb-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2"><h3 class="text-base font-bold text-zinc-900">Чек ${escH(s.num || s.id)}</h3>${saleBadges(s)}</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">${escH(s.date)} • продавец ${escH(s.sellerName)}</div>
+            </div>
+            <button onclick="closeGenModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 shrink-0 cursor-pointer" aria-label="Закрыть">✕</button>
+          </div>
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-3">
+            <button onclick="closeGenModal(); openPrintReceipt(db.sales.find(x => x.id === '${s.id}'))" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">🖨 Чек и гарантия</button>
+            ${canReturn ? `<button onclick="closeGenModal(); openReturnModal('${s.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer">↩ Возврат</button>` : ''}
+            ${admin ? `<button onclick="openFixSale('${s.id}')" class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer">✏️ Исправить чек</button>` : ''}
+          </div>
+        </div>
+        <div class="p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[11px] text-zinc-500">Клиент</div><div class="font-semibold text-zinc-900 mt-0.5">${escH(s.clientName)}</div><div class="text-zinc-600">${escH(s.clientPhone)}</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[11px] text-zinc-500">Оплата</div><div class="font-semibold text-zinc-900 mt-0.5">${escH(s.payLabel)}</div></div>
+          </div>
+          <div class="border border-zinc-200 rounded-xl overflow-hidden">
+            ${s.items.map((it, i) => `
+              <div class="px-3 py-2.5 flex items-start justify-between gap-3 ${i ? 'border-t border-zinc-100' : ''}">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-zinc-900 leading-snug">${escH(it.title)}${it.qty > 1 ? ` <span class="text-zinc-500 font-normal">×${it.qty}</span>` : ''}${it.isGift ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">подарок</span>' : ''}</div>
+                  <div class="text-[11px] text-zinc-500 font-mono">${escH(it.imei)}${it.imei2 ? ' / ' + escH(it.imei2) : ''}${it.serial ? ' • S/N ' + escH(it.serial) : ''}</div>
+                  <div class="text-[11px] text-zinc-500">${it.cat === 'iphone' ? (it.cond === 'used' ? 'Гарантия 3 мес. (Б/У)' : 'Гарантия 12 мес.') : 'Без гарантии'}${it.returnedQty ? ` • <span class="text-rose-600 font-semibold">возвращено ${it.returnedQty} шт.</span>` : ''}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-sm font-bold text-zinc-900 num">${it.isGift ? '0 ₸' : fmt(paid[i])}</div>
+                  ${admin ? `<div class="text-[11px] text-zinc-400 num">закуп ${fmt((it.cost || 0) * it.qty)}</div>` : ''}
+                </div>
+              </div>`).join('')}
+            ${s.tradeInCredit ? `<div class="px-3 py-2.5 flex justify-between gap-3 border-t border-zinc-100 bg-violet-50/60"><div class="text-xs text-violet-900"><b>Зачёт trade-in</b><div class="text-[11px] text-violet-800/80">${escH(td ? tradeInTitle(td) : '')}</div></div><div class="text-sm font-bold text-violet-800 num">−${fmt(s.tradeInCredit)}</div></div>` : ''}
+          </div>
+          <div class="text-xs divide-y divide-zinc-100">
+            ${s.cashPaid ? kv(s.cashPaid < 0 ? 'Выдано клиенту наличными' : 'Наличные / перевод', fmt(Math.abs(s.cashPaid))) : ''}
+            ${s.bankWithFee ? kv('Через банк (с наценкой)', fmt(s.bankWithFee)) : ''}
+            ${s.tradeInCredit ? kv('Зачтено trade-in', fmt(s.tradeInCredit)) : ''}
+            ${kv('<b class="text-zinc-900">Итого по чеку</b>', `<b class="text-base text-zinc-900">${fmt(s.totalPaid)}</b>`)}
+            ${s.tradeInCredit ? kv('Из них деньгами', fmt(money)) : ''}
+            ${admin ? kv('Прибыль по чеку', fmt(calculateNetMetrics([s], rets).netProfit), 'text-emerald-700') : ''}
+          </div>
+          ${rets.length ? `<div><div class="text-[11px] font-bold uppercase tracking-wide text-zinc-500 mb-1.5">Возвраты</div>${rets.map(r => `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs mb-1.5"><div class="flex justify-between gap-2"><b class="text-rose-800">${escH(r.num || '')} • ${escH((r.date || '').slice(0, 16))}</b><b class="text-rose-800 num">−${fmt(r.refundAmount)}</b></div><div class="text-rose-900/80">${escH(r.itemsSummary)} • ${escH(r.reason)} • ${r.stockAction === 'restock' ? 'на склад' : 'списан'} • ${escH(r.actorName || '')}</div></div>`).join('')}</div>` : ''}
+          ${(s.corrections || []).length ? `<div><div class="text-[11px] font-bold uppercase tracking-wide text-zinc-500 mb-1.5">Исправления</div>${s.corrections.map(c => `<div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs mb-1.5 text-blue-900"><b>${escH(c.at)} • ${escH(c.by)}</b><div>${escH(c.from)} → ${escH(c.to)} • ${escH(c.reason)}</div></div>`).join('')}</div>` : ''}
+        </div>`, true);
+    }
+
+    // Чеки смены в кассе + поиск любого чека
+    function renderPosReceipts() {
+      const box = $('pos-receipts');
+      if (!box || !sessionUser) return;
+      const shift = db.shifts[sessionUser.id];
+      const q = ($('pos-receipt-q').value || '').toLowerCase().trim();
+      const mine = s => isAdmin() || s.sellerId === sessionUser.id;
+      let list, opt;
+      if (q) {
+        list = db.sales.filter(s => mine(s) && [s.num, s.id, s.clientName, s.clientPhone, ...s.items.flatMap(i => [i.title, i.imei, i.imei2, i.serial])].join(' ').toLowerCase().includes(q));
+        opt = { limit: 20, empty: 'Чек не найден', compact: true };
+      } else {
+        list = shift ? db.sales.filter(s => s.sellerId === sessionUser.id && s.shiftOpenedAt === shift.openedAt) : [];
+        opt = { limit: 30, timeOnly: true, compact: true, empty: 'В этой смене чеков пока нет' };
+      }
+      const shiftSales = shift ? db.sales.filter(s => s.sellerId === sessionUser.id && s.shiftOpenedAt === shift.openedAt) : [];
+      $('pos-shift-summary').textContent = shiftSales.length ? `${shiftSales.length} • ${fmt(shiftSales.reduce((a, s) => a + s.totalPaid, 0))}` : '';
+      box.innerHTML = salesTableHtml(list, opt);
+    }
+
     // Сколько клиент реально заплатил за 1 шт. (с наценкой банка, если была рассрочка).
     // Исправлено: раньше возвращалась цена без наценки, и наценка «оставалась» в прибыли.
     function saleUnitRefund(sale, item) {
@@ -5942,7 +6061,7 @@
       sendTelegramSaleNotification(`↩️ Возврат по чеку ${sale.num || sale.id}\n👤 Оформил: ${sessionUser.name}\n📦 ${returnedTitles.join(', ')}\n💰 Сумма возврата: ${fmt(refundAmount)}\n📝 Причина: ${reason}`);
 
       closeReturnModal();
-      renderSalesHistory();
+      if (currentSection === 'sales') renderPosReceipts(); else renderSalesHistory();
       notify('Возврат оформлен, склад и отчёты пересчитаны');
     }
 
@@ -6100,7 +6219,7 @@
       sendTelegramSaleNotification(`✏️ Исправлен чек ${sale.num || sale.id}\n${text}`);
       fixSale = null;
       closeGenModal();
-      renderSalesHistory();
+      if (currentSection === 'sales') renderPosReceipts(); else renderSalesHistory();
       notify('Чек исправлен, склад пересчитан');
       openGenModal(`${modalHead('Чек исправлен', escH(sale.num || sale.id))}
         <div class="p-5 space-y-3">
