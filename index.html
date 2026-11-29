@@ -6429,7 +6429,7 @@
       let p = null;
       try { p = JSON.parse(localStorage.getItem(LABEL_PREFS_LS) || 'null'); } catch (e) {}
       const [w, h] = (db.storefrontCfg.labelSize || '58x40').split('x').map(Number);
-      return Object.assign({ w: w || 58, h: h || 40, rot: 0, dx: 0, dy: 0 }, p || {});
+      return Object.assign({ w: w || 58, h: h || 40, rot: 0, dx: 0, dy: 0, portrait: false }, p || {});
     }
     function saveLabelPrefs(p) { try { localStorage.setItem(LABEL_PREFS_LS, JSON.stringify(p)); } catch (e) {} }
 
@@ -6463,8 +6463,14 @@
       return `.lb{box-sizing:border-box;width:${cw}mm;height:${ch}mm;padding:${(ch * 0.05).toFixed(2)}mm ${(cw * 0.05).toFixed(2)}mm;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:${(cw / 58 * 3.1).toFixed(2)}mm;line-height:1.15;text-align:center;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:#000}.lb .br{font-family:Georgia,serif;font-size:1.7em}.lb .sb{font-weight:400}.lb .pr{font-size:1.9em;font-weight:800}.lb .dg{font-weight:400;font-size:.8em;letter-spacing:.08em}.lb svg,.lb .bc{display:block;width:100%;height:${(ch * 0.2).toFixed(2)}mm !important;image-rendering:pixelated;image-rendering:crisp-edges}`;
     }
     // Страница = физическая наклейка W×H. Содержимое поворачивается и сдвигается внутри неё.
+    function labelGeom(pr) {
+      const PW = pr.portrait ? pr.h : pr.w, PH = pr.portrait ? pr.w : pr.h;
+      const r = (((pr.rot || 0) + (pr.portrait ? 90 : 0)) % 360 + 360) % 360;
+      return { PW, PH, r };
+    }
     function labelPageCss(pr) {
-      const W = pr.w, H = pr.h, r = ((pr.rot % 360) + 360) % 360;
+      const g = labelGeom(pr);
+      const W = g.PW, H = g.PH, r = g.r;
       const side = r === 90 || r === 270;
       const cw = side ? H : W, ch = side ? W : H;
       const pos = { 0: `left:0;top:0`, 90: `left:${W}mm;top:0`, 180: `left:${W}mm;top:${H}mm`, 270: `left:0;top:${H}mm` }[r];
@@ -6480,21 +6486,22 @@
     }
     function labelPagesHtml(items, brand, pr, test) {
       const L = labelPageCss(pr);
-      const r = ((pr.rot % 360) + 360) % 360;
+      const G = labelGeom(pr);
+      const r = G.r;
       const inner = it => it ? labelHtml(it, brand) : testLabelHtml(pr);
       if (r === 0) {
         const one = it => `<div class="pg"><div class="off">${inner(it)}</div></div>`;
         return { css: L.css, body: test ? one(null) : items.map(one).join('') };
       }
       // Повёрнутая этикетка — внутри SVG: браузер печатает её целиком и не обрезает низ при повороте
-      const PX = 96 / 25.4, W = pr.w * PX, H = pr.h * PX, dx = (pr.dx || 0) * PX, dy = (pr.dy || 0) * PX;
+      const PX = 96 / 25.4, W = G.PW * PX, H = G.PH * PX, dx = (pr.dx || 0) * PX, dy = (pr.dy || 0) * PX;
       const cw = L.cw * PX, ch = L.ch * PX;
       const tr = { 90: `translate(${W},0) rotate(90)`, 180: `translate(${W},${H}) rotate(180)`, 270: `translate(0,${H}) rotate(270)` }[r];
-      const one = it => `<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" width="${pr.w}mm" height="${pr.h}mm" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" style="display:block"><g transform="translate(${dx.toFixed(2)},${dy.toFixed(2)}) ${tr}"><foreignObject x="0" y="0" width="${cw.toFixed(2)}" height="${ch.toFixed(2)}"><div xmlns="http://www.w3.org/1999/xhtml">${inner(it)}</div></foreignObject></g></svg></div>`;
+      const one = it => `<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" width="${G.PW}mm" height="${G.PH}mm" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" style="display:block"><g transform="translate(${dx.toFixed(2)},${dy.toFixed(2)}) ${tr}"><foreignObject x="0" y="0" width="${cw.toFixed(2)}" height="${ch.toFixed(2)}"><div xmlns="http://www.w3.org/1999/xhtml">${inner(it)}</div></foreignObject></g></svg></div>`;
       return { css: L.css, body: test ? one(null) : items.map(one).join('') };
     }
     function testLabelHtml(pr) {
-      return `<div class="lb" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
+      return `<div class="lb" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°${pr.portrait ? ' • книжная' : ''}</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
     }
     // Печать ценников из основной страницы: только так Chrome точно соблюдает размер наклейки
     // и нулевые поля (из фрейма он подставляет бумагу драйвера с полями — туда лезут колонтитулы).
@@ -6591,6 +6598,13 @@
           <div class="col-span-2 text-zinc-500">Поворот (если печатает боком)
             <div class="mt-1 grid grid-cols-4 gap-1 p-1 bg-zinc-100 rounded-xl">${[0, 90, 180, 270].map(r => `<button type="button" data-rot="${r}" onclick="setLabelRot(${r})" class="lb-rot py-1.5 rounded-lg font-semibold cursor-pointer ${pr.rot === r ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}">${r}°</button>`).join('')}</div>
           </div>
+          <div class="col-span-2 text-zinc-500">Ориентация страницы для принтера
+            <div class="mt-1 grid grid-cols-2 gap-1 p-1 bg-zinc-100 rounded-xl">
+              <button type="button" data-po="0" onclick="setLabelPortrait(false)" class="lb-po py-1.5 rounded-lg font-semibold cursor-pointer ${!pr.portrait ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}">Альбомная ${pr.w}×${pr.h}</button>
+              <button type="button" data-po="1" onclick="setLabelPortrait(true)" class="lb-po py-1.5 rounded-lg font-semibold cursor-pointer ${pr.portrait ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}">Книжная ${pr.h}×${pr.w}</button>
+            </div>
+            <div class="text-[11px] text-zinc-400 mt-1">Если ценник выходит боком и на две наклейки, а драйвер принтера настроить нельзя — попробуйте «Книжная».</div>
+          </div>
           <label class="text-zinc-500">Сдвиг вправо, мм<input id="lb-dx" type="number" step="0.5" value="${pr.dx}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
           <label class="text-zinc-500">Сдвиг вниз, мм<input id="lb-dy" type="number" step="0.5" value="${pr.dy}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
         </div>
@@ -6603,11 +6617,17 @@
         </div>
         <details class="rounded-xl border border-zinc-200 p-3 text-xs text-zinc-600">
           <summary class="font-semibold text-zinc-800 cursor-pointer">Печатает криво или на две наклейки? Как настроить</summary>
-          <ol class="list-decimal pl-4 mt-2 space-y-1.5">
-            <li>Нажмите «Пробная». В окне печати поставьте: <b>Поля — Нет</b>, <b>Колонтитулы — выключить</b> (иначе печатается «about:blank» и «1/1»), <b>Масштаб — 100%</b>.</li>
-            <li>В настройках самого принтера (Свойства принтера → Бумага) выберите или создайте размер <b>как у наклейки</b>, например 58×40 мм.</li>
-            <li>Если первые наклейки выходят пустыми или текст ложится на стык — <b>откалибруйте принтер</b>: у Xprinter зажмите кнопку FEED на 2–3 секунды, пока он не прогонит несколько наклеек.</li>
-            <li>Рамка пробной этикетки повёрнута — выберите поворот 90° или 270°. Чуть съехала — поправьте сдвиг (по 0,5 мм).</li>
+          <div class="mt-2 font-semibold text-zinc-800">Главное — размер бумаги в драйвере принтера (один раз):</div>
+          <ol class="list-decimal pl-4 mt-1 space-y-1.5">
+            <li>Windows: <b>Пуск → Параметры → Bluetooth и устройства → Принтеры и сканеры → Xprinter → Настройки печати</b>.</li>
+            <li>Вкладка с бумагой (<b>Page Setup / Бумага / Stock</b>) → <b>New / Создать</b> → ширина <b>58 мм</b>, высота <b>40 мм</b> (как у наклейки) → выбрать его → ориентация <b>Книжная / Portrait</b> → <b>Применить</b>.</li>
+            <li>Если в драйвере есть «Поворот 180°» или «Rotate» — выключить.</li>
+            <li>Откалибровать принтер под наклейки: зажать <b>FEED</b> на 2–3 секунды, пока не прогонит несколько наклеек и остановится.</li>
+          </ol>
+          <div class="mt-2 font-semibold text-zinc-800">В окне печати Chrome («Дополнительные настройки»):</div>
+          <ol class="list-decimal pl-4 mt-1 space-y-1.5">
+            <li><b>Размер бумаги</b> — 58×40 (если есть), <b>Поля — Нет</b>, <b>Масштаб — 100%</b>, <b>Колонтитулы</b> — выключить.</li>
+            <li>Нажмите «Пробная». Рамка повёрнута — выберите поворот 90°/270°. Ложится на две наклейки — переключите ориентацию на «Книжная». Чуть съехала — поправьте сдвиг (по 0,5 мм).</li>
           </ol>
           <div class="mt-2 text-zinc-400">Эти настройки сохраняются только на этом устройстве — у кассы и телефона они могут быть разными.</div>
         </details>
@@ -6618,6 +6638,11 @@
       const v = document.getElementById('lb-size').value;
       document.getElementById('lb-custom').classList.toggle('hidden', v !== 'custom');
       if (v !== 'custom') { const [w, h] = v.split('x'); document.getElementById('lb-w').value = w; document.getElementById('lb-h').value = h; }
+      labelPreview();
+    }
+    function setLabelPortrait(v) {
+      document.querySelectorAll('.lb-po').forEach(b => b.className = `lb-po py-1.5 rounded-lg font-semibold cursor-pointer ${(b.dataset.po === '1') === v ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}`);
+      document.getElementById('label-modal').dataset.portrait = v ? '1' : '0';
       labelPreview();
     }
     function setLabelRot(r) {
@@ -6634,7 +6659,8 @@
         h: Math.min(150, Math.max(10, Number(g('lb-h').value) || 40)),
         rot: m.dataset.rot != null ? Number(m.dataset.rot) : labelPrefs().rot,
         dx: Number(g('lb-dx').value) || 0,
-        dy: Number(g('lb-dy').value) || 0
+        dy: Number(g('lb-dy').value) || 0,
+        portrait: m.dataset.portrait != null ? m.dataset.portrait === '1' : !!labelPrefs().portrait
       };
       const code = g('lb-code').value.replace(/\D/g, '');
       const codeOk = code.length === 13 && eanCheck(code) === +code[12];
