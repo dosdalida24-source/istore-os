@@ -6496,20 +6496,50 @@
     function testLabelHtml(pr) {
       return `<div class="lb" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
     }
-    // Печать через скрытый фрейм на этой же странице: без всплывающих окон и без «about:blank»
+    // Печать ценников из основной страницы: только так Chrome точно соблюдает размер наклейки
+    // и нулевые поля (из фрейма он подставляет бумагу драйвера с полями — туда лезут колонтитулы).
+    let labelPrintCleanup = null;
     function printLabelDoc(css, body, title) {
-      let f = document.getElementById('label-print-frame');
-      if (f) f.remove();
-      f = document.createElement('iframe');
-      f.id = 'label-print-frame';
-      f.setAttribute('aria-hidden', 'true');
-      f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
-      document.body.appendChild(f);
-      const doc = f.contentWindow.document;
-      doc.open();
-      doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || ' ')}</title><style>${css}</style></head><body>${body}</body></html>`);
-      doc.close();
-      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { notify('Не удалось открыть печать', true); } }, 300);
+      if (labelPrintCleanup) labelPrintCleanup();
+      const pageRule = (css.match(/@page\{[^}]*\}/) || [''])[0];
+      const rest = css.replace(/@page\{[^}]*\}/, '').replace(/html,body\{[^}]*\}/, '');
+      const scoped = rest.replace(/(^|\})\s*\.(pg|off|lb)/g, '$1 #label-print-root .$2');
+      const st = document.createElement('style');
+      st.id = 'label-print-style';
+      st.textContent = `${pageRule}
+        @media screen { #label-print-root { display: none !important; } }
+        @media print {
+          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; height: auto !important; }
+          body > *:not(#label-print-root) { display: none !important; }
+          #label-print-root { display: block !important; }
+          #label-print-root, #label-print-root * { visibility: visible !important; }
+          ${scoped}
+        }`;
+      const root = document.createElement('div');
+      root.id = 'label-print-root';
+      root.innerHTML = body;
+      document.head.appendChild(st);
+      document.body.appendChild(root);
+      const oldTitle = document.title;
+      document.title = ' ';
+      let done = false;
+      labelPrintCleanup = () => {
+        if (done) return;
+        done = true;
+        st.remove(); root.remove();
+        document.title = oldTitle;
+        window.removeEventListener('afterprint', labelPrintCleanup);
+        labelPrintCleanup = null;
+      };
+      window.addEventListener('afterprint', labelPrintCleanup);
+      // картинки штрихкодов должны загрузиться до печати
+      const imgs = [...root.querySelectorAll('img')];
+      Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
+        setTimeout(() => {
+          try { window.print(); } catch (e) { notify('Не удалось открыть печать', true); }
+          setTimeout(() => { if (labelPrintCleanup && !window.matchMedia('print').matches) labelPrintCleanup(); }, 60000);
+        }, 50);
+      });
     }
     function printLabelItems(items, title) {
       const pr = labelPrefs();
