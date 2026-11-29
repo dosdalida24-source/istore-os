@@ -208,10 +208,15 @@
     }
 
     @media print {
-      body * { visibility: hidden !important; }
-      #print-modal, #print-modal *, #doc-print-modal, #doc-print-modal * { visibility: visible !important; }
-      #print-modal, #doc-print-modal { position: fixed !important; inset: 0 !important; background: #ffffff !important; padding: 0 !important; margin: 0 !important; display: block !important; overflow: visible !important; backdrop-filter: none !important; }
-      #print-modal > div, #doc-print-modal > div { box-shadow: none !important; border-radius: 0 !important; max-width: 100% !important; width: 100% !important; padding: 10mm !important; margin: 0 !important; animation: none !important; }
+      /* Печатается только открытое окно чека/накладной; скрытые окна и интерфейс не попадают на бумагу */
+      html, body { background: #fff !important; }
+      body > *:not(#print-modal):not(#doc-print-modal):not(#label-print-root) { display: none !important; }
+      #print-modal.hidden, #doc-print-modal.hidden { display: none !important; }
+      #print-modal:not(.hidden), #doc-print-modal:not(.hidden) {
+        position: static !important; inset: auto !important; display: block !important; overflow: visible !important;
+        background: #fff !important; padding: 0 !important; margin: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; z-index: auto !important;
+      }
+      #print-modal > div, #doc-print-modal > div { box-shadow: none !important; border-radius: 0 !important; max-width: 100% !important; width: 100% !important; padding: 8mm 10mm !important; margin: 0 !important; animation: none !important; }
       .no-print { display: none !important; }
     }
   </style>
@@ -1289,9 +1294,16 @@
               <button onclick="exportBackup()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Скачать резервную копию</button>
               <label class="px-4 py-2 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">
                 Восстановить из копии
-                <input type="file" accept=".json,application/json" onchange="importBackup(event)" class="hidden" />
+                <input type="file" accept=".json,.gz,application/json,application/gzip" onchange="importBackup(event)" class="hidden" />
               </label>
               <button onclick="wipeAllData()" class="ml-auto px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer">Удалить все данные</button>
+            </div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <label class="flex items-start gap-2.5 text-xs text-zinc-700 cursor-pointer">
+                <input id="st-auto-tg" type="checkbox" onchange="toggleAutoTgBackup(this.checked)" class="accent-blue-600 w-4 h-4 mt-0.5" />
+                <span><b>Каждый день отправлять копию базы в Telegram</b><br><span class="text-zinc-500">Файл приходит в чат бота (настройка бота — в «Финансах»). Даже если что-то случится с сайтом или базой, у вас будет копия за каждый день.</span></span>
+              </label>
+              <button onclick="sendBackupToTelegram(true)" class="px-3 py-1.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Отправить копию в Telegram сейчас</button>
             </div>
             <div id="st-backup-info" class="text-[11px] text-zinc-400"></div>
           </div>
@@ -1468,7 +1480,7 @@
         <div class="text-xs text-zinc-500">Товарный чек и гарантийный талон (A4, Қазақша / Русский)</div>
         <div class="flex gap-2">
           <button onclick="closePrintModal()" class="px-3.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Закрыть</button>
-          <button onclick="window.print()" class="px-4 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold cursor-pointer">Печать</button>
+          <button onclick="printDocumentNow()" class="px-4 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold cursor-pointer">Печать</button>
         </div>
       </div>
 
@@ -1584,7 +1596,7 @@
         <div class="text-xs text-zinc-500">Приходная накладная (A4)</div>
         <div class="flex gap-2">
           <button onclick="closeDocPrint()" class="px-3.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Закрыть</button>
-          <button onclick="window.print()" class="px-4 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Печать</button>
+          <button onclick="printDocumentNow()" class="px-4 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Печать</button>
         </div>
       </div>
       <div id="doc-print-sheet" class="text-black bg-white" style="font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; line-height: 1.35;"></div>
@@ -2224,6 +2236,7 @@
         $('rep-date-to').value = todayIso();
       }
       updateNavBadges();
+      maybeAutoBackup();
       if (window.innerWidth >= 768 && window.innerWidth < 1100 && !$('sidebar').classList.contains('collapsed')) toggleSidebar();
       openSection(flat[0]);
     }
@@ -3830,6 +3843,7 @@
 
     /* ---------- Печать накладной ---------- */
     function printDoc(id) {
+      if (labelPrintCleanup) labelPrintCleanup();
       const d = db.docs.find(x => x.id === id);
       if (!d) return;
       const t = docTotals(d);
@@ -4532,6 +4546,8 @@
       if (low.length) alerts.push({ c: 'amber', t: `Заканчивается ${low.length} ${plural(low.length, 'аксессуар', 'аксессуара', 'аксессуаров')}`, s: low.slice(0, 3).map(x => `${x.title} (${x.qty})`).join(', '), a: "openSection('stock')" });
       const openShifts = Object.keys(db.shifts || {}).map(id => db.users.find(u => u.id === id)).filter(Boolean);
       if (openShifts.length) alerts.push({ c: 'emerald', t: `Открытые смены: ${openShifts.length}`, s: openShifts.map(u => `${u.name} (с ${(db.shifts[u.id].openedAt || '').split(' ')[1] || ''})`).join(', '), a: '' });
+      const dsb = daysSinceBackup();
+      if (dsb > 7 && (db.sales.length || db.stock.length)) alerts.push({ c: 'blue', t: dsb === Infinity ? 'Резервных копий ещё не было' : `Последняя резервная копия — ${dsb} дн. назад`, s: tgReady() ? 'Включите ежедневную копию в Telegram в «Студии»' : 'Настройте Telegram-бота в «Финансах» — копии будут приходить сами', a: "openSection('studio')" });
       const noCost = db.stock.filter(x => x.qty > 0 && !x.cost);
       if (noCost.length) alerts.push({ c: 'rose', t: `${noCost.length} ${plural(noCost.length, 'товар', 'товара', 'товаров')} без закупочной цены`, s: 'прибыль по ним считается неверно', a: "openSection('stock')" });
       const colors = { amber: 'bg-amber-50 border-amber-200 text-amber-900', blue: 'bg-blue-50 border-blue-200 text-blue-900', rose: 'bg-rose-50 border-rose-200 text-rose-900', emerald: 'bg-emerald-50 border-emerald-200 text-emerald-900' };
@@ -6099,6 +6115,8 @@
         $('st-storage-usage').textContent = 'Онлайн-база • ' + $('st-storage-usage').textContent.replace('Занято ', 'кэш ');
       }
       $('st-key-box').textContent = Cloud.key;
+      $('st-auto-tg').checked = db.autoTgBackup !== false && tgReady();
+      $('st-auto-tg').disabled = !tgReady();
       $('st-backup-info').textContent = db.lastBackupAt ? 'Последняя копия: ' + db.lastBackupAt : 'Резервных копий ещё не делали';
       document.getElementById('st-brand-name').value = cfg.brandName || '';
       document.getElementById('st-hero-title').value = cfg.heroTitle || '';
@@ -6210,14 +6228,20 @@
       logEvent('studio', 'Резервная копия', 'Скачан файл резервной копии');
       renderStudioForm();
     }
+    async function readBackupFile(file) {
+      if (/\.gz$/i.test(file.name) && 'DecompressionStream' in window) {
+        const ds = file.stream().pipeThrough(new DecompressionStream('gzip'));
+        return await new Response(ds).text();
+      }
+      return await file.text();
+    }
     function importBackup(e) {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
+      readBackupFile(file).then(text => {
         let data;
-        try { data = JSON.parse(ev.target.result); } catch (err) { return notify('Файл повреждён или это не резервная копия', true); }
+        try { data = JSON.parse(text); } catch (err) { return notify('Файл повреждён или это не резервная копия', true); }
         if (!data || !Array.isArray(data.users) || !Array.isArray(data.stock)) return notify('Это не резервная копия iStore OS', true);
         openDiscardConfirm(`Заменить текущие данные копией от ${data.lastBackupAt || 'неизвестной даты'}? Товаров: ${data.stock.filter(x => x.qty > 0).length}, продаж: ${(data.sales || []).length}.`, () => {
           const me = sessionUser.id;
@@ -6229,8 +6253,7 @@
           notify('Данные восстановлены из копии');
           startWorkspace();
         });
-      };
-      reader.readAsText(file);
+      }).catch(() => notify('Не удалось прочитать файл копии', true));
     }
     function wipeAllData() {
       const name = db.storefrontCfg.brandName || '';
@@ -6245,8 +6268,60 @@
       openStaffAuth();
     }
 
+    // --- АВТОКОПИЯ В TELEGRAM: раз в день полная база приходит начальнику файлом ---
+    function tgReady() { return !!(db.telegram && db.telegram.botToken && db.telegram.chatId); }
+    async function backupBlob() {
+      const json = JSON.stringify(db);
+      if ('CompressionStream' in window) {
+        const cs = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+        return { blob: await new Response(cs).blob(), name: `istore-backup-${todayIso()}.json.gz` };
+      }
+      return { blob: new Blob([json], { type: 'application/json' }), name: `istore-backup-${todayIso()}.json` };
+    }
+    async function sendBackupToTelegram(manual) {
+      if (!tgReady()) { if (manual) notify('Сначала укажите Bot Token и Chat ID в разделе «Финансы» → Telegram', true); return false; }
+      try {
+        const { blob, name } = await backupBlob();
+        const fd = new FormData();
+        fd.append('chat_id', db.telegram.chatId);
+        fd.append('caption', `💾 Резервная копия ${db.storefrontCfg.brandName || 'iStore'} • ${nowStr()}\nТоваров на складе: ${db.stock.filter(x => x.qty > 0).length}, продаж: ${db.sales.length}, накладных: ${db.docs.filter(d => d.status === 'posted').length}\nВосстановить: Студия → «Восстановить из копии».`);
+        fd.append('document', blob, name);
+        await fetch(`https://api.telegram.org/bot${db.telegram.botToken}/sendDocument`, { method: 'POST', body: fd });
+        db.lastTgBackupIso = todayIso();
+        db.lastBackupAt = nowStr() + ' (Telegram)';
+        persist();
+        if (manual) { notify('Копия отправлена в Telegram'); renderStudioForm(); }
+        return true;
+      } catch (e) {
+        if (manual) notify('Не удалось отправить в Telegram — проверьте интернет и настройки бота', true);
+        return false;
+      }
+    }
+    function maybeAutoBackup() {
+      // делает только начальник, один раз в день на всё магазин (дата хранится в общей базе)
+      if (!isAdmin() || db.autoTgBackup === false || !tgReady() || db.lastTgBackupIso === todayIso()) return;
+      if (typeof Cloud !== 'undefined' && Cloud.enabled && !Cloud.ready) return;
+      setTimeout(() => { if (db.lastTgBackupIso !== todayIso()) sendBackupToTelegram(false); }, 8000);
+    }
+    function toggleAutoTgBackup(on) {
+      db.autoTgBackup = on;
+      persist();
+      notify(on ? 'Ежедневная копия в Telegram включена' : 'Ежедневная копия в Telegram выключена');
+      if (on) maybeAutoBackup();
+    }
+    function daysSinceBackup() {
+      const m = /(\d{2})\.(\d{2})\.(\d{4})/.exec(db.lastBackupAt || '');
+      if (!m) return Infinity;
+      return Math.floor((Date.now() - new Date(+m[3], +m[2] - 1, +m[1]).getTime()) / 86400000);
+    }
+
     // --- ПЕЧАТЬ ОФИЦИАЛЬНОГО ДВУЯЗЫЧНОГО БЛАНКА ---
+    function printDocumentNow() {
+      if (typeof labelPrintCleanup === 'function' && labelPrintCleanup) labelPrintCleanup();
+      window.print();
+    }
     function openPrintReceipt(sale) {
+      if (labelPrintCleanup) labelPrintCleanup();
       document.getElementById('rcpt-city-line').textContent = db.storefrontCfg.receiptCity || DEFAULT_DB.storefrontCfg.receiptCity;
       document.getElementById('rcpt-number').textContent = '№ ' + (sale.num || sale.id);
       document.getElementById('rcpt-date').textContent = sale.date;
@@ -6588,7 +6663,9 @@
       Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
         setTimeout(() => {
           try { window.print(); } catch (e) { notify('Не удалось открыть печать', true); }
-          setTimeout(() => { if (labelPrintCleanup && !window.matchMedia('print').matches) labelPrintCleanup(); }, 60000);
+          // как только пользователь снова взаимодействует со страницей — окно печати закрыто, убираем ценники
+          const later = () => { ['pointerdown', 'keydown', 'focus'].forEach(ev => window.removeEventListener(ev, later, true)); setTimeout(() => labelPrintCleanup && labelPrintCleanup(), 300); };
+          setTimeout(() => ['pointerdown', 'keydown', 'focus'].forEach(ev => window.addEventListener(ev, later, true)), 500);
         }, 50);
       });
     }
