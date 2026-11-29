@@ -6667,6 +6667,23 @@
     }
 
     // --- ПЕЧАТЬ ОФИЦИАЛЬНОГО ДВУЯЗЫЧНОГО БЛАНКА ---
+    // Сколько клиент реально заплатил за каждую позицию: наценка рассрочки распределяется
+    // пропорционально цене, остаток от округления — на самую дорогую позицию. Сумма строк = итог чека.
+    function salePaidLines(sale) {
+      const base = sale.items.reduce((a, i) => a + (i.isGift ? 0 : (i.lineTotal || 0)), 0);
+      const extra = Math.max(0, (sale.totalPaid || 0) - base);
+      const out = sale.items.map(i => i.isGift ? 0 : (i.lineTotal || 0));
+      if (!extra || !base) return out;
+      let acc = 0, big = -1;
+      sale.items.forEach((it, i) => {
+        if (it.isGift || !it.lineTotal) return;
+        const share = Math.round(extra * it.lineTotal / base);
+        out[i] += share; acc += share;
+        if (big < 0 || it.lineTotal > sale.items[big].lineTotal) big = i;
+      });
+      if (big >= 0) out[big] += extra - acc;
+      return out;
+    }
     function printDocumentNow() {
       if (typeof labelPrintCleanup === 'function' && labelPrintCleanup) labelPrintCleanup();
       window.print();
@@ -6698,6 +6715,7 @@
       document.getElementById('rcpt-term-ru').textContent = '• ' + ru;
       const tbody = document.getElementById('rcpt-items');
       tbody.innerHTML = '';
+      const paidLines = salePaidLines(sale);
       sale.items.forEach((item, index) => {
         let warranty = 'Жоқ / Без гарантии';
         if (item.cat === 'iphone') {
@@ -6710,7 +6728,7 @@
           <td class="border border-black py-1.5 px-2 font-semibold">${escH(item.title)} ${item.qty > 1 ? `(${item.qty} дана / шт.)` : ''}</td>
           <td class="border border-black py-1.5 px-2 font-mono text-[10px]">${codes}</td>
           <td class="border border-black py-1.5 px-2 text-center">${warranty}</td>
-          <td class="border border-black py-1.5 px-2 text-right font-semibold">${item.isGift ? 'Сыйлық / Подарок (0 ₸)' : fmt(item.lineTotal)}</td>
+          <td class="border border-black py-1.5 px-2 text-right font-semibold">${item.isGift ? 'Сыйлық / Подарок (0 ₸)' : fmt(paidLines[index])}</td>
         `;
         tbody.appendChild(tr);
       });
