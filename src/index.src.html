@@ -863,7 +863,7 @@
                   </div>
                   <div class="flex-1 min-w-[160px]">
                     <div class="text-xs font-semibold text-zinc-700">Фото для витрины</div>
-                    <div class="text-[11px] text-zinc-500">Сжимается автоматически</div>
+                    <div class="text-[11px] text-zinc-500">Одно фото на модель и цвет — для всех объёмов памяти</div>
                   </div>
                   <label class="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-semibold cursor-pointer">
                     Загрузить
@@ -1324,6 +1324,16 @@
             <div id="st-key-box" class="hidden p-3 rounded-xl bg-zinc-900 text-cyan-200 font-mono text-xs break-all select-all"></div>
             <p class="text-[11px] text-zinc-500">Не публикуйте ключ. Если ключ попал к чужому человеку или уволился сотрудник с доступом к устройству — смените ключ в Supabase (инструкция в README) и отправьте новую ссылку.</p>
           </div>
+          <div class="card p-5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold">Фото моделей</h3>
+                <p class="text-xs text-zinc-500">Одно фото на модель и цвет — показывается на витрине для всех объёмов памяти, новых и Б/У. Загружается в приёмке или в карточке товара.</p>
+              </div>
+              <span id="st-photos-count" class="px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-semibold"></span>
+            </div>
+            <div id="st-photos" class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2"></div>
+          </div>
         </section>
 
       </main>
@@ -1377,14 +1387,16 @@
           <input id="edit-st-retail" type="number" oninput="checkEditStockDirty()" class="w-full px-3 py-2 border border-zinc-300 rounded-xl font-bold" />
         </div>
         <div class="sm:col-span-2">
-          <label class="block text-zinc-600 mb-1">Фото URL или загрузка нового фото</label>
+          <label class="block text-zinc-600 mb-1">Фото (ссылка или файл)</label>
           <div class="flex gap-2">
-            <input id="edit-st-photo" type="text" oninput="checkEditStockDirty()" class="flex-1 px-3 py-1.5 border border-zinc-300 rounded-xl" />
+            <input id="edit-st-photo" type="text" oninput="checkEditStockDirty()" class="flex-1 min-w-0 px-3 py-1.5 border border-zinc-300 rounded-xl" />
             <label class="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 rounded-xl font-semibold cursor-pointer">
               Файл
               <input type="file" accept="image/*" onchange="handleEditStockPhoto(event)" class="hidden" />
             </label>
+            <button type="button" onclick="document.getElementById('edit-st-photo').value=''; document.getElementById('edit-st-photo').dataset.data=''; document.getElementById('edit-st-photo').placeholder='Фото будет удалено'" class="px-3 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer">Убрать</button>
           </div>
+          <label class="mt-2 flex items-start gap-2 text-zinc-600 cursor-pointer"><input id="edit-st-photo-model" type="checkbox" checked class="accent-blue-600 w-4 h-4 mt-0.5" /><span>Для всех объёмов памяти этой модели и цвета <b id="edit-st-photo-key" class="text-zinc-800"></b></span></label>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-zinc-100">
@@ -1767,6 +1779,7 @@
         suppliers: [],
         docs: [],
         supplierPayments: [],
+        modelPhotos: [],
         activeDraftId: null,
         seq: { chk: 0, doc: 0, ret: 0, pay: 0, ti: 0 },
         audit: []
@@ -1777,7 +1790,15 @@
     function normalizeDb(raw) {
       const base = freshDb();
       const d = Object.assign({}, base, raw || {});
-      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k]; });
+      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
+      // Фото из отдельных телефонов переносим в фото модели (одно на все объёмы памяти)
+      d.stock.forEach(x => {
+        if (x.photo && x.cat === 'iphone') {
+          const k = photoKey(x);
+          if (!d.modelPhotos.some(p => p.id === k)) d.modelPhotos.push({ id: k, src: x.photo, label: photoLabelOf(x), at: nowStr(), by: 'перенос' });
+          x.photo = '';
+        }
+      });
       if (!d.intakeModels.length) d.intakeModels = base.intakeModels;
       d.intakeGroupLabels = Object.assign({}, base.intakeGroupLabels, d.intakeGroupLabels || {});
       d.modelProfiles = d.modelProfiles || base.modelProfiles;
@@ -1853,6 +1874,34 @@
       return d;
     }
     function isAdmin() { return !!sessionUser && sessionUser.role === 'admin'; }
+    // Фото модели: одно на «модель + модификация + цвет» без учёта памяти.
+    // iPhone 18 Pro 256GB Burgundy и 1TB Burgundy → одно фото; Pro Max — отдельное.
+    function photoKey(it) {
+      const t = String(it.title || '').toLowerCase().replace(/\s\d+\s?(gb|tb|гб|тб)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+      return (it.cat || 'item') + '|' + t;
+    }
+    function modelPhotoFor(it) {
+      if (!it) return '';
+      if (it.photo) return it.photo;
+      const k = photoKey(it);
+      const r = (db.modelPhotos || []).find(p => p.id === k);
+      return r ? r.src : '';
+    }
+    function photoLabelOf(it) { return String(it.title || '').replace(/\s\d+\s?(GB|TB|ГБ|ТБ)\b/gi, ' ').replace(/\s+/g, ' ').trim(); }
+    function photoKeyLabel(k) {
+      const rec = (db.modelPhotos || []).find(p => p.id === k);
+      if (rec && rec.label) return rec.label;
+      const t = k.split('|').slice(1).join('|');
+      return t.replace(/\b(iphone)\b/g, 'iPhone').replace(/\b(\w)/g, (m, c) => c.toUpperCase()).replace(/Iphone/g, 'iPhone');
+    }
+    function setModelPhoto(key, src, label) {
+      db.modelPhotos = db.modelPhotos || [];
+      const i = db.modelPhotos.findIndex(p => p.id === key);
+      if (!src) { if (i >= 0) db.modelPhotos.splice(i, 1); return; }
+      const rec = { id: key, src, at: nowStr(), by: sessionUser ? sessionUser.name : '' };
+      if (label) rec.label = label;
+      if (i >= 0) db.modelPhotos[i] = Object.assign(db.modelPhotos[i], rec); else db.modelPhotos.unshift(rec);
+    }
     function luhnOk(num) {
       if (!/^\d{15}$/.test(num)) return false;
       let sum = 0;
@@ -2336,7 +2385,7 @@
     const CLOUD_CFG = /*CLOUD_CONFIG*/{ url: '', anonKey: '' }/*END_CLOUD_CONFIG*/;
     const STORE_KEY_LS = 'istore_os_store_key';
     const SHADOW_LS = 'istore_os_shadow';
-    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit'];
+    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'modelPhotos'];
     const LOCAL_ONLY_KEYS = ['activeDraftId'];
 
     function fnv(str) {
@@ -2427,7 +2476,8 @@
         const c = d.storefrontCfg || {};
         return {
           cfg: { brandName: c.brandName, heroTitle: c.heroTitle, heroDesc: c.heroDesc, address: c.address, phone: c.phone, heroTheme: c.heroTheme, gridCols: c.gridCols, aiWelcome: c.aiWelcome, aiExtra: c.aiExtra },
-          items: (d.stock || []).filter(x => x.qty > 0 && !x.defect).map(x => ({ id: x.id, cat: x.cat, title: x.title, meta: x.meta, cond: x.cond, color: x.color, battery: x.battery, qty: x.qty, retail: x.retail, photo: x.photo || '', ts: x.ts || 0 }))
+          items: (d.stock || []).filter(x => x.qty > 0 && !x.defect).map(x => ({ id: x.id, cat: x.cat, title: x.title, meta: x.meta, cond: x.cond, color: x.color, battery: x.battery, qty: x.qty, retail: x.retail, photo: x.photo || '', ts: x.ts || 0 })),
+          photos: (() => { const keys = new Set((d.stock || []).filter(x => x.qty > 0).map(photoKey)); const o = {}; (d.modelPhotos || []).forEach(p => { if (keys.has(p.id)) o[p.id] = p.src; }); return o; })()
         };
       },
       sortCol(col, arr) {
@@ -2526,6 +2576,7 @@
             const p = rows[0].data;
             db.storefrontCfg = Object.assign({}, DEFAULT_STOREFRONT, db.storefrontCfg, p.cfg || {});
             db.stock = p.items || [];
+            db.modelPhotos = Object.entries(p.photos || {}).map(([id, src]) => ({ id, src }));
           }
           this.setStatus('visitor');
           return true;
@@ -2708,8 +2759,9 @@
     }
 
     function getDeviceVisualHtml(item) {
-      if (item.photo) {
-        return `<div class="device-tile bg-white/5"><img src="${escH(item.photo)}" alt="${escH(item.title)}" loading="lazy" class="w-full h-full object-cover" /></div>`;
+      const ph = modelPhotoFor(item);
+      if (ph) {
+        return `<div class="device-tile bg-white"><img src="${escH(ph)}" alt="${escH(item.title)}" loading="lazy" class="w-full h-full object-contain p-2" /></div>`;
       }
       const [g1, g2] = colorToGradient(item);
       if (item.cat === 'accessory' || item.cat === 'other') {
@@ -3411,6 +3463,8 @@
       const o = buildCurrentLine();
       const n = o.cat === 'iphone' ? scannedUnits.length : o.qty;
       const [g1, g2] = colorToGradient(o);
+      const existing = !o.photo && o.title ? modelPhotoFor({ ...o, photo: '' }) : '';
+      if (existing) o.photo = existing;
       const visual = o.photo
         ? `<img src="${o.photo}" class="w-16 h-16 rounded-2xl object-cover border border-zinc-200 shrink-0" />`
         : `<div class="w-16 h-16 rounded-2xl shrink-0 flex items-center justify-center" style="background: radial-gradient(circle at 50% 0%, ${g2}44, #0b1838)"><div style="width:22px;height:42px;border-radius:7px;background:linear-gradient(150deg, ${g1}, ${g2});box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)"></div></div>`;
@@ -3423,6 +3477,7 @@
             </div>
             <div class="font-bold text-sm text-zinc-900 leading-snug">${escH(o.title || 'Название товара')}</div>
             <div class="text-zinc-500 text-[11px] mt-0.5">${escH(o.meta)}</div>
+            ${existing ? `<div class="text-[10px] text-emerald-700 font-semibold mt-1">✓ Фото модели уже есть — подставится само</div>` : intakePhotoData && o.cat === 'iphone' ? `<div class="text-[10px] text-blue-700 font-semibold mt-1">Фото применится ко всем объёмам памяти этой модели и цвета</div>` : ''}
           </div>
         </div>
         <div class="mt-3 pt-3 border-t border-zinc-100 grid grid-cols-3 gap-2 text-center">
@@ -3448,6 +3503,7 @@
       const d = getActiveDraft(true);
       if (!d.supplierId) d.supplierId = $('doc-supplier').value;
       const same = d.lines.find(l => l.cat === o.cat && l.title === o.title && l.cond === o.cond && l.cost === o.cost && l.retail === o.retail && (l.battery || 100) === (o.battery || 100) && (l.barcode || '') === (o.barcode || '') && (l.meta === o.meta));
+      o.photo = ''; // фото хранится у модели, а не в каждом телефоне
       if (o.cat === 'iphone') {
         const units = scannedUnits.map(u => ({ imei: u.imei, imei2: u.imei2 || '', serial: (u.serial || '').toUpperCase() }));
         if (same) { same.units.push(...units); if (o.photo && !same.photo) same.photo = o.photo; }
@@ -3464,6 +3520,10 @@
         $('intake-cost').value = '';
         $('intake-retail').value = '';
         updateMarginInfo();
+      }
+      if (intakePhotoData) {
+        setModelPhoto(photoKey(o), intakePhotoData, photoLabelOf(o));
+        logEvent('stock', 'Фото модели', `${photoKeyLabel(photoKey(o))} — фото для всех объёмов памяти`);
       }
       intakePhotoData = '';
       renderPhotoThumb();
@@ -4740,7 +4800,9 @@
     function openEditStockModal(id) {
       const item = db.stock.find(x => x.id === id);
       if (!item) return;
-      editStockSnapshot = { title: item.title, meta: item.meta || '', cond: item.cond || 'new', imei: item.imei || '', imei2: item.imei2 || '', serial: item.serial || '', qty: String(item.qty), cost: String(item.cost || 0), retail: String(item.retail || 0), photo: item.photo || '' };
+      editStockSnapshot = { title: item.title, meta: item.meta || '', cond: item.cond || 'new', imei: item.imei || '', imei2: item.imei2 || '', serial: item.serial || '', qty: String(item.qty), cost: String(item.cost || 0), retail: String(item.retail || 0), photo: modelPhotoFor(item) || '' };
+      $('edit-st-photo-model').checked = !item.photo;
+      $('edit-st-photo-key').textContent = '(' + photoKeyLabel(photoKey(item)) + ')';
       $('edit-st-id').value = item.id;
       $('edit-st-title').value = editStockSnapshot.title;
       $('edit-st-meta').value = editStockSnapshot.meta;
@@ -4809,7 +4871,11 @@
       if (item.cat !== 'iphone') item.qty = Math.max(0, Math.floor(Number($('edit-st-qty').value) || 0));
       item.cost = Math.max(0, Number($('edit-st-cost').value) || 0);
       item.retail = Math.max(0, Number($('edit-st-retail').value) || 0);
-      item.photo = editPhotoValue();
+      const newPhoto = editPhotoValue();
+      if (newPhoto !== editStockSnapshot.photo || $('edit-st-photo-model').checked !== !item.photo) {
+        if ($('edit-st-photo-model').checked) { setModelPhoto(photoKey(item), newPhoto, photoLabelOf(item)); item.photo = ''; }
+        else item.photo = newPhoto;
+      }
       logEvent('stock', 'Редактирование карточки товара', `${item.imei}: было «${before}» → стало «${item.title}, ${fmt(item.cost)} / ${fmt(item.retail)}, ${item.qty} шт.»`);
       closeEditStockModal();
       renderStockView();
@@ -6109,6 +6175,7 @@
         const kb = Math.round((localStorage.getItem(DB_KEY) || '').length * 2 / 1024);
         $('st-storage-usage').textContent = `Занято ${kb >= 1024 ? (kb / 1024).toFixed(1) + ' МБ' : kb + ' КБ'} из ~5 МБ`;
       } catch (e) {}
+      renderModelPhotos();
       $('st-cloud-card').classList.toggle('hidden', !(Cloud.enabled && Cloud.key));
       if (Cloud.enabled && Cloud.key) {
         $('st-backup-desc').textContent = 'База хранится онлайн и общая для всех устройств. Резервная копия — дополнительная страховка: скачивайте её раз в неделю.';
@@ -6212,6 +6279,24 @@
       logEvent('studio', 'Изменение ИИ-консультанта и чека', 'Обновлены ответы ИИ и шапка печатного бланка');
       renderStudioForm();
       notify('Настройки ИИ и бланка сохранены');
+    }
+
+    function renderModelPhotos() {
+      const list = db.modelPhotos || [];
+      $('st-photos-count').textContent = list.length + ' фото';
+      $('st-photos').innerHTML = list.length ? list.map(ph => `
+        <div class="group relative rounded-xl border border-zinc-200 bg-white overflow-hidden">
+          <img src="${escH(ph.src)}" alt="" class="w-full aspect-square object-contain p-1" />
+          <div class="px-1.5 pb-1.5 text-[10px] leading-tight text-zinc-600 line-clamp-2">${escH(photoKeyLabel(ph.id))}</div>
+          <button onclick="removeModelPhoto('${encodeURIComponent(ph.id)}')" title="Удалить фото" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-white/90 border border-zinc-200 text-rose-600 text-xs cursor-pointer">✕</button>
+        </div>`).join('') : '<div class="col-span-full text-xs text-zinc-400 py-3">Фото пока нет. Загрузите фото в «Приёмке» — оно применится ко всей модели.</div>';
+    }
+    function removeModelPhoto(encKey) {
+      const k = decodeURIComponent(encKey);
+      if (!confirm(`Удалить фото «${photoKeyLabel(k)}»?`)) return;
+      setModelPhoto(k, '');
+      logEvent('studio', 'Удалено фото модели', photoKeyLabel(k));
+      renderModelPhotos();
     }
 
     // --- РЕЗЕРВНЫЕ КОПИИ ---
