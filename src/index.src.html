@@ -3891,18 +3891,7 @@
         else { const st = db.stock.find(x => x.id === l.stockId); if (st) for (let i = 0; i < Math.min(l.qty, 100); i++) items.push(st); }
       });
       if (!items.length) return notify('Нет товаров для печати (всё продано или удалено)', true);
-      const [w, h] = (db.storefrontCfg.labelSize || '58x40').split('x').map(Number);
-      const rot = !!db.storefrontCfg.labelRotate;
-      const brand = db.storefrontCfg.labelBrand || db.storefrontCfg.brandName || '';
-      const pw = rot ? h : w, ph = rot ? w : h;
-      const body = items.map(it => rot ? `<div class="pg">${labelHtml(it, brand)}</div>` : labelHtml(it, brand)).join('');
-      const rotCss = rot ? `.pg{position:relative;width:${h}mm;height:${w}mm;overflow:hidden;page-break-after:always}.pg:last-child{page-break-after:auto}.pg .lb{position:absolute;left:${h}mm;top:0;transform-origin:0 0;transform:rotate(90deg)}` : '';
-      const win = window.open('', '_blank', 'width=460,height=560');
-      if (!win) return notify('Разрешите всплывающие окна, чтобы печатать ценники', true);
-      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ценники ${escH(d.num)}</title><style>@page{size:${pw}mm ${ph}mm;margin:0}html,body{margin:0}${labelCss(w, h)}${rotCss}</style></head><body>${body}</body></html>`);
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 350);
+      printLabelItems(items, ' ');
       logEvent('stock', 'Печать ценников по накладной', `${d.num}: ${items.length} шт.`);
     }
 
@@ -6433,9 +6422,102 @@
       }
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 103 50" preserveAspectRatio="none" style="width:100%;height:3.4em;display:block" fill="#000">${r}</svg>`;
     }
-    function labelCss(w, h) {
-      return `.lb{box-sizing:border-box;width:${w}mm;height:${h}mm;padding:${(h * 0.05).toFixed(1)}mm ${(w * 0.05).toFixed(1)}mm;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:${(w / 58 * 3.1).toFixed(2)}mm;line-height:1.15;text-align:center;overflow:hidden;page-break-after:always;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:#000}.lb:last-child{page-break-after:auto}.lb .br{font-family:Georgia,serif;font-size:1.7em}.lb .sb{font-weight:400}.lb .pr{font-size:1.9em;font-weight:800}.lb .dg{font-weight:400;font-size:.8em;letter-spacing:.08em}`;
+    // ---------- Настройки принтера этикеток: свои на каждом устройстве ----------
+    const LABEL_PREFS_LS = 'istore_label_prefs';
+    const LABEL_SIZES = ['58x40', '58x30', '60x40', '50x30', '40x30', '30x20'];
+    function labelPrefs() {
+      let p = null;
+      try { p = JSON.parse(localStorage.getItem(LABEL_PREFS_LS) || 'null'); } catch (e) {}
+      const [w, h] = (db.storefrontCfg.labelSize || '58x40').split('x').map(Number);
+      return Object.assign({ w: w || 58, h: h || 40, rot: 0, dx: 0, dy: 0 }, p || {});
     }
+    function saveLabelPrefs(p) { try { localStorage.setItem(LABEL_PREFS_LS, JSON.stringify(p)); } catch (e) {} }
+
+    // Стили одной этикетки: cw×ch — размер содержимого (с учётом поворота)
+    // Штрихкод картинкой: печатается одинаково при любом повороте (SVG при повороте Chrome иногда теряет)
+    const eanCache = {};
+    function eanImg(code) {
+      if (!eanCache[code]) {
+        try {
+          const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+          const G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+          const R = L.map(x => x.replace(/[01]/g, c => c === '0' ? '1' : '0'));
+          const P = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+          const d = code.split('').map(Number);
+          let bits = '101';
+          for (let i = 1; i <= 6; i++) bits += (P[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+          bits += '01010';
+          for (let i = 7; i <= 12; i++) bits += R[d[i]];
+          bits += '101';
+          const k = 4, cv = document.createElement('canvas');
+          cv.width = (bits.length + 8) * k; cv.height = 120;
+          const g = cv.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000';
+          for (let i = 0; i < bits.length; i++) if (bits[i] === '1') g.fillRect((i + 4) * k, 0, k, cv.height);
+          eanCache[code] = cv.toDataURL('image/png');
+        } catch (e) { return eanSvg(code); }
+      }
+      return `<img class="bc" alt="" src="${eanCache[code]}" />`;
+    }
+    function labelCss(cw, ch) {
+      return `.lb{box-sizing:border-box;width:${cw}mm;height:${ch}mm;padding:${(ch * 0.05).toFixed(2)}mm ${(cw * 0.05).toFixed(2)}mm;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:${(cw / 58 * 3.1).toFixed(2)}mm;line-height:1.15;text-align:center;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:#000}.lb .br{font-family:Georgia,serif;font-size:1.7em}.lb .sb{font-weight:400}.lb .pr{font-size:1.9em;font-weight:800}.lb .dg{font-weight:400;font-size:.8em;letter-spacing:.08em}.lb svg,.lb .bc{display:block;width:100%;height:${(ch * 0.2).toFixed(2)}mm !important;image-rendering:pixelated;image-rendering:crisp-edges}`;
+    }
+    // Страница = физическая наклейка W×H. Содержимое поворачивается и сдвигается внутри неё.
+    function labelPageCss(pr) {
+      const W = pr.w, H = pr.h, r = ((pr.rot % 360) + 360) % 360;
+      const side = r === 90 || r === 270;
+      const cw = side ? H : W, ch = side ? W : H;
+      const pos = { 0: `left:0;top:0`, 90: `left:${W}mm;top:0`, 180: `left:${W}mm;top:${H}mm`, 270: `left:0;top:${H}mm` }[r];
+      return {
+        cw, ch,
+        css: `@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
+          .pg{position:relative;width:${W}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}
+          .pg:last-child{break-after:auto;page-break-after:auto}
+          .off{position:absolute;inset:0;transform:translate(${pr.dx || 0}mm,${pr.dy || 0}mm)}
+          .off>.lb{position:absolute;${pos};transform-origin:0 0;transform:rotate(${r}deg)}
+          ${labelCss(cw, ch)}`
+      };
+    }
+    function labelPagesHtml(items, brand, pr, test) {
+      const L = labelPageCss(pr);
+      const r = ((pr.rot % 360) + 360) % 360;
+      const inner = it => it ? labelHtml(it, brand) : testLabelHtml(pr);
+      if (r === 0) {
+        const one = it => `<div class="pg"><div class="off">${inner(it)}</div></div>`;
+        return { css: L.css, body: test ? one(null) : items.map(one).join('') };
+      }
+      // Повёрнутая этикетка — внутри SVG: браузер печатает её целиком и не обрезает низ при повороте
+      const PX = 96 / 25.4, W = pr.w * PX, H = pr.h * PX, dx = (pr.dx || 0) * PX, dy = (pr.dy || 0) * PX;
+      const cw = L.cw * PX, ch = L.ch * PX;
+      const tr = { 90: `translate(${W},0) rotate(90)`, 180: `translate(${W},${H}) rotate(180)`, 270: `translate(0,${H}) rotate(270)` }[r];
+      const one = it => `<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" width="${pr.w}mm" height="${pr.h}mm" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" style="display:block"><g transform="translate(${dx.toFixed(2)},${dy.toFixed(2)}) ${tr}"><foreignObject x="0" y="0" width="${cw.toFixed(2)}" height="${ch.toFixed(2)}"><div xmlns="http://www.w3.org/1999/xhtml">${inner(it)}</div></foreignObject></g></svg></div>`;
+      return { css: L.css, body: test ? one(null) : items.map(one).join('') };
+    }
+    function testLabelHtml(pr) {
+      return `<div class="lb" style="border:0.4mm solid #000;justify-content:center;gap:1mm"><div style="font-size:1.5em">▲ ВЕРХ</div><div>ПРОБНАЯ ЭТИКЕТКА</div><div class="sb">${pr.w}×${pr.h} мм • поворот ${pr.rot}°</div><div class="sb">рамка должна быть ровно по краю наклейки</div></div>`;
+    }
+    // Печать через скрытый фрейм на этой же странице: без всплывающих окон и без «about:blank»
+    function printLabelDoc(css, body, title) {
+      let f = document.getElementById('label-print-frame');
+      if (f) f.remove();
+      f = document.createElement('iframe');
+      f.id = 'label-print-frame';
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+      document.body.appendChild(f);
+      const doc = f.contentWindow.document;
+      doc.open();
+      doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || ' ')}</title><style>${css}</style></head><body>${body}</body></html>`);
+      doc.close();
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { notify('Не удалось открыть печать', true); } }, 300);
+    }
+    function printLabelItems(items, title) {
+      const pr = labelPrefs();
+      const brand = db.storefrontCfg.labelBrand || db.storefrontCfg.brandName || '';
+      const { css, body } = labelPagesHtml(items, brand, pr, false);
+      printLabelDoc(css, body, title);
+    }
+
     function labelHtml(it, brand) {
       const used = it.cond === 'used';
       let t = it.title || '';
@@ -6447,7 +6529,7 @@
         : (it.meta || '');
       const price = Number(it.retail || 0).toLocaleString('ru-RU') + ' ТГ';
       const sku = ensureSku(it);
-      return `<div class="lb"><div class="br">${escH(brand)}</div><div>${escH((used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${price}</div><div>${eanSvg(sku)}<div class="dg">${sku}</div></div></div>`;
+      return `<div class="lb"><div class="br">${escH(brand)}</div><div>${escH((used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${price}</div><div>${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
     }
     function openLabelModal(id) {
       const it = db.stock.find(x => x.id === id);
@@ -6457,58 +6539,99 @@
       if (!m) {
         m = document.createElement('div');
         m.id = 'label-modal';
-        m.className = 'fixed inset-0 modal-backdrop z-50 flex items-center justify-center p-4';
+        m.className = 'fixed inset-0 modal-backdrop z-50 flex items-end sm:items-center justify-center p-0 sm:p-4';
+        m.onclick = e => { if (e.target === m) m.remove(); };
         document.body.appendChild(m);
       }
       m.dataset.id = id;
-      const inp = 'px-2.5 py-1.5 border border-zinc-300 rounded-lg text-xs bg-white';
-      m.innerHTML = `<div class="card bg-white p-5 w-full max-w-md max-h-[90vh] overflow-y-auto space-y-3">
-        <div class="flex justify-between items-center"><b class="text-sm">Печать ценника</b><button onclick="document.getElementById('label-modal').remove()" class="px-2 py-1 rounded-lg border border-zinc-300 text-xs cursor-pointer">✕</button></div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <label>Бренд на ценнике<input id="lb-brand" value="${escH(db.storefrontCfg.labelBrand || db.storefrontCfg.brandName || '')}" oninput="labelPreview()" class="w-full ${inp}" /></label>
-          <label>Размер, мм<select id="lb-size" onchange="labelPreview()" class="w-full ${inp}"><option value="58x40">58 × 40</option><option value="58x30">58 × 30</option><option value="40x30">40 × 30</option></select></label>
-          <label>Штрихкод (13 цифр)<input id="lb-code" value="${it.sku}" maxlength="13" oninput="labelPreview()" class="w-full ${inp} font-mono" /></label>
-          <label>Копий<input id="lb-n" type="number" min="1" max="50" value="1" class="w-full ${inp}" /></label>
-          <label class="col-span-2 flex items-center gap-2"><input id="lb-rot" type="checkbox" ${db.storefrontCfg.labelRotate ? 'checked' : ''} /> Повернуть на 90° (включите, если принтер печатает в книжной ориентации)</label>
+      const pr = labelPrefs();
+      const custom = !LABEL_SIZES.includes(pr.w + 'x' + pr.h);
+      const inp = 'w-full px-2.5 py-2 border border-zinc-300 rounded-lg text-xs bg-white';
+      m.innerHTML = `<div class="modal-panel bg-white rounded-t-3xl sm:rounded-3xl p-5 w-full sm:max-w-lg max-h-[92vh] overflow-y-auto space-y-3">
+        <div class="flex justify-between items-center"><b class="text-sm">Печать ценника</b><button onclick="document.getElementById('label-modal').remove()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 cursor-pointer">✕</button></div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <label class="text-zinc-500">Бренд на ценнике<input id="lb-brand" value="${escH(db.storefrontCfg.labelBrand || db.storefrontCfg.brandName || '')}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
+          <label class="text-zinc-500">Копий<input id="lb-n" type="number" min="1" max="50" value="1" class="mt-1 ${inp}" /></label>
+          <label class="text-zinc-500">Размер наклейки, мм (ширина × длина)<select id="lb-size" onchange="onLabelSize()" class="mt-1 ${inp}">${LABEL_SIZES.map(s => `<option value="${s}" ${!custom && s === pr.w + 'x' + pr.h ? 'selected' : ''}>${s.replace('x', ' × ')}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>Другой размер…</option></select></label>
+          <div id="lb-custom" class="${custom ? '' : 'hidden'} grid grid-cols-2 gap-1.5 text-zinc-500">
+            <label>Ширина<input id="lb-w" type="number" min="15" max="120" step="1" value="${pr.w}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
+            <label>Длина<input id="lb-h" type="number" min="10" max="150" step="1" value="${pr.h}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
+          </div>
+          <label class="text-zinc-500 col-span-2">Штрихкод (13 цифр)<input id="lb-code" value="${it.sku}" maxlength="13" inputmode="numeric" oninput="labelPreview()" class="mt-1 ${inp} font-mono" /></label>
+          <div class="col-span-2 text-zinc-500">Поворот (если печатает боком)
+            <div class="mt-1 grid grid-cols-4 gap-1 p-1 bg-zinc-100 rounded-xl">${[0, 90, 180, 270].map(r => `<button type="button" data-rot="${r}" onclick="setLabelRot(${r})" class="lb-rot py-1.5 rounded-lg font-semibold cursor-pointer ${pr.rot === r ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}">${r}°</button>`).join('')}</div>
+          </div>
+          <label class="text-zinc-500">Сдвиг вправо, мм<input id="lb-dx" type="number" step="0.5" value="${pr.dx}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
+          <label class="text-zinc-500">Сдвиг вниз, мм<input id="lb-dy" type="number" step="0.5" value="${pr.dy}" oninput="labelPreview()" class="mt-1 ${inp}" /></label>
         </div>
-        <div id="lb-prev" class="flex justify-center p-3 bg-zinc-100 rounded-xl overflow-x-auto"></div>
+        <div class="text-[11px] text-zinc-400">Как ляжет на наклейку:</div>
+        <div id="lb-prev" class="flex justify-center p-4 bg-zinc-100 rounded-xl overflow-x-auto"></div>
         <div id="lb-note" class="text-[11px] text-rose-600"></div>
-        <button onclick="printLabels()" class="w-full px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">🖨 Печать</button>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="printTestLabel()" class="py-2.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Пробная</button>
+          <button onclick="printLabels()" class="col-span-2 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">🖨 Печать</button>
+        </div>
+        <details class="rounded-xl border border-zinc-200 p-3 text-xs text-zinc-600">
+          <summary class="font-semibold text-zinc-800 cursor-pointer">Печатает криво или на две наклейки? Как настроить</summary>
+          <ol class="list-decimal pl-4 mt-2 space-y-1.5">
+            <li>Нажмите «Пробная». В окне печати поставьте: <b>Поля — Нет</b>, <b>Колонтитулы — выключить</b> (иначе печатается «about:blank» и «1/1»), <b>Масштаб — 100%</b>.</li>
+            <li>В настройках самого принтера (Свойства принтера → Бумага) выберите или создайте размер <b>как у наклейки</b>, например 58×40 мм.</li>
+            <li>Если первые наклейки выходят пустыми или текст ложится на стык — <b>откалибруйте принтер</b>: у Xprinter зажмите кнопку FEED на 2–3 секунды, пока он не прогонит несколько наклеек.</li>
+            <li>Рамка пробной этикетки повёрнута — выберите поворот 90° или 270°. Чуть съехала — поправьте сдвиг (по 0,5 мм).</li>
+          </ol>
+          <div class="mt-2 text-zinc-400">Эти настройки сохраняются только на этом устройстве — у кассы и телефона они могут быть разными.</div>
+        </details>
       </div>`;
-      document.getElementById('lb-size').value = db.storefrontCfg.labelSize || '58x40';
+      labelPreview();
+    }
+    function onLabelSize() {
+      const v = document.getElementById('lb-size').value;
+      document.getElementById('lb-custom').classList.toggle('hidden', v !== 'custom');
+      if (v !== 'custom') { const [w, h] = v.split('x'); document.getElementById('lb-w').value = w; document.getElementById('lb-h').value = h; }
+      labelPreview();
+    }
+    function setLabelRot(r) {
+      document.querySelectorAll('.lb-rot').forEach(b => b.className = `lb-rot py-1.5 rounded-lg font-semibold cursor-pointer ${+b.dataset.rot === r ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500'}`);
+      document.getElementById('label-modal').dataset.rot = r;
       labelPreview();
     }
     function labelState() {
       const m = document.getElementById('label-modal');
       const it = db.stock.find(x => x.id === m.dataset.id);
-      const [w, h] = document.getElementById('lb-size').value.split('x').map(Number);
-      const code = document.getElementById('lb-code').value.replace(/\D/g, '');
+      const g = id => document.getElementById(id);
+      const pr = {
+        w: Math.min(120, Math.max(15, Number(g('lb-w').value) || 58)),
+        h: Math.min(150, Math.max(10, Number(g('lb-h').value) || 40)),
+        rot: m.dataset.rot != null ? Number(m.dataset.rot) : labelPrefs().rot,
+        dx: Number(g('lb-dx').value) || 0,
+        dy: Number(g('lb-dy').value) || 0
+      };
+      const code = g('lb-code').value.replace(/\D/g, '');
       const codeOk = code.length === 13 && eanCheck(code) === +code[12];
-      return { it, w, h, code, codeOk, brand: document.getElementById('lb-brand').value.trim() || db.storefrontCfg.brandName || '' };
+      return { it, pr, code, codeOk, brand: g('lb-brand').value.trim() || db.storefrontCfg.brandName || '' };
     }
     function labelPreview() {
       const s = labelState();
-      document.getElementById('lb-note').textContent = s.codeOk ? '' : 'Штрихкод некорректен (нужно 13 цифр с верной контрольной цифрой), будет использован прежний';
+      document.getElementById('lb-note').textContent = s.codeOk ? '' : 'Штрихкод некорректен (нужно 13 цифр с верной контрольной цифрой) — будет использован прежний';
       const item = { ...s.it, sku: s.codeOk ? s.code : s.it.sku };
-      document.getElementById('lb-prev').innerHTML = `<style>${labelCss(s.w, s.h)}.lb{border:1px dashed #a1a1aa}</style>${labelHtml(item, s.brand)}`;
+      const { css, body } = labelPagesHtml([item], s.brand, s.pr, false);
+      // стили превью ограничены классом, чтобы не задеть страницу
+      const scoped = css.replace(/@page\{[^}]*\}/, '').replace(/html,body\{[^}]*\}/, '').replace(/(^|\})\s*\.(pg|off|lb)/g, '$1 #lb-prev .$2');
+      document.getElementById('lb-prev').innerHTML = `<style>${scoped} #lb-prev .pg{outline:1px dashed #94a3b8;outline-offset:0;background:#fff;border-radius:2mm}</style>${body}`;
+    }
+    function printTestLabel() {
+      const s = labelState();
+      saveLabelPrefs(s.pr);
+      const { css, body } = labelPagesHtml([], s.brand, s.pr, true);
+      printLabelDoc(css, body, ' ');
     }
     function printLabels() {
       const s = labelState();
       if (s.codeOk && s.code !== s.it.sku) s.it.sku = s.code;
       if (s.brand !== (db.storefrontCfg.labelBrand || db.storefrontCfg.brandName || '')) db.storefrontCfg.labelBrand = s.brand;
+      saveLabelPrefs(s.pr);
       const n = Math.min(50, Math.max(1, Math.floor(Number(document.getElementById('lb-n').value) || 1)));
-      const rot = document.getElementById('lb-rot').checked;
-      if (rot !== !!db.storefrontCfg.labelRotate) db.storefrontCfg.labelRotate = rot;
-      db.storefrontCfg.labelSize = document.getElementById('lb-size').value;
-      const pw = rot ? s.h : s.w, ph = rot ? s.w : s.h;
-      const one = labelHtml(s.it, s.brand);
-      const body = rot ? `<div class="pg">${one}</div>`.repeat(n) : one.repeat(n);
-      const rotCss = rot ? `.pg{position:relative;width:${s.h}mm;height:${s.w}mm;overflow:hidden;page-break-after:always}.pg:last-child{page-break-after:auto}.pg .lb{position:absolute;left:${s.h}mm;top:0;transform-origin:0 0;transform:rotate(90deg)}` : '';
-      const win = window.open('', '_blank', 'width=460,height=560');
-      if (!win) return notify('Разрешите всплывающие окна, чтобы печатать ценники', true);
-      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ценник</title><style>@page{size:${pw}mm ${ph}mm;margin:0}html,body{margin:0}${labelCss(s.w, s.h)}${rotCss}</style></head><body>${body}</body></html>`);
-      win.document.close(); win.focus();
-      setTimeout(() => win.print(), 300);
+      printLabelItems(Array(n).fill(s.it), ' ');
       logEvent('stock', 'Печать ценника', `${s.it.title}, штрихкод ${s.it.sku}, ${n} шт.`);
     }
 
