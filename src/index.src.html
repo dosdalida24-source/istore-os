@@ -146,7 +146,7 @@
     .aurora span:nth-child(3) { width: 40vw; height: 40vw; left: 30vw; top: 60vh; background: #4338ca; animation-delay: -12s; opacity: .35; }
     .grid-bg { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%); }
     .glass { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-    .glass-strong { background: rgba(10,22,51,.72); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+    .glass-strong { background: rgba(8,17,41,.92); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
     .sf-card { background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.025)); border: 1px solid rgba(255,255,255,.09); border-radius: 22px; transition: transform .3s var(--ease-smooth), border-color .3s, box-shadow .3s; }
     .sf-card:hover { transform: translateY(-4px); border-color: rgba(96,165,250,.45); box-shadow: 0 24px 50px -24px rgba(37,99,235,.65); }
     .sf-chip { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #c9d5ee; }
@@ -175,6 +175,14 @@
     /* ---------- Модалки и уведомления ---------- */
     .modal-backdrop { background: rgba(5,11,29,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
     .modal-panel { animation: popIn .3s var(--ease-smooth) both; }
+    @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+    @media (max-width: 639px) {
+      .modal-panel { animation: sheetUp .32s var(--ease-smooth) both; padding-bottom: env(safe-area-inset-bottom); max-height: 90dvh !important; }
+      .modal-backdrop { align-items: flex-end !important; padding: 0 !important; }
+      .modal-backdrop > .modal-panel, .modal-backdrop > div { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+    }
+    body.modal-open { overflow: hidden; }
+    .modal-backdrop .modal-panel { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     #toast { transform: translateY(12px); }
     #toast.show { opacity: 1 !important; transform: translateY(0); }
 
@@ -226,7 +234,7 @@
 <body>
 
   <!-- ================= ПУБЛИЧНАЯ ВИТРИНА (ТЁМНО-СИНЯЯ) ================= -->
-  <div id="storefront-view" class="dark-scope min-h-screen flex flex-col relative overflow-hidden">
+  <div id="storefront-view" class="dark-scope min-h-screen flex flex-col relative" style="overflow-x:clip">
     <div class="aurora"><span></span><span></span><span></span></div>
     <div class="grid-bg"></div>
 
@@ -301,7 +309,7 @@
         </div>
       </section>
 
-      <section id="sf-catalog" class="space-y-4 scroll-mt-24">
+      <section id="sf-catalog" class="space-y-4 scroll-mt-24 pb-16 sm:pb-0">
         <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-end justify-between">
           <div>
             <h2 class="font-display text-xl sm:text-2xl text-white font-bold">Каталог в наличии</h2>
@@ -338,7 +346,7 @@
       </div>
     </footer>
 
-    <button onclick="openAiChat()" class="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-4 sm:bottom-5 sm:right-5 z-40 w-14 h-14 sm:w-auto sm:h-auto sm:px-5 sm:py-3.5 rounded-full bg-zinc-900 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer" style="animation: pulseRing 2.4s infinite" aria-label="Консультант">
+    <button onclick="openAiChat()" class="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-4 sm:bottom-5 sm:right-5 z-40 w-12 h-12 sm:w-auto sm:h-auto sm:px-5 sm:py-3.5 rounded-full bg-zinc-900 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer" style="animation: pulseRing 2.4s infinite" aria-label="Консультант">
       <svg class="ico w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span class="hidden sm:inline">Спросить о наличии</span>
     </button>
@@ -1435,7 +1443,7 @@
   <div id="edit-stock-modal" class="fixed inset-0 modal-backdrop z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-3 modal-panel">
       <div class="flex items-center justify-between border-b border-zinc-100 pb-2.5">
-        <h3 class="text-sm font-bold">Полное редактирование карточки товара</h3>
+        <h3 class="text-sm font-bold">Карточка товара</h3>
         <button onclick="requestCancelEditStockModal()" class="text-zinc-500 hover:text-zinc-900 cursor-pointer">✕</button>
       </div>
       <input type="hidden" id="edit-st-id" />
@@ -1447,7 +1455,7 @@
         <div class="sm:col-span-2">
           <label class="block text-zinc-600 mb-1">Описание / Характеристики</label>
           <input id="edit-st-meta" type="text" oninput="checkEditStockDirty()" class="w-full px-3 py-2 border border-zinc-300 rounded-xl" />
-          <label class="block text-xs font-medium text-zinc-600 mt-2 mb-1">Состояние (от него зависит срок гарантии)</label>
+          <label class="block text-xs font-medium text-zinc-600 mt-2 mb-1">Состояние</label>
           <select id="edit-st-cond" class="w-full px-3 py-2 border border-zinc-300 rounded-xl bg-white"><option value="new">Новый (12 мес.)</option><option value="used">Б/У (3 мес.)</option><option value="acc">Аксессуар</option></select>
         </div>
         <div>
@@ -2115,7 +2123,7 @@
       db.modelPhotos = db.modelPhotos || [];
       const i = db.modelPhotos.findIndex(p => p.id === key);
       if (!src) { if (i >= 0) db.modelPhotos.splice(i, 1); return; }
-      const rec = { id: key, src, at: nowStr(), by: sessionUser ? sessionUser.name : '' };
+      const rec = { id: key, src, fit: 1, at: nowStr(), by: sessionUser ? sessionUser.name : '' };
       if (label) rec.label = label;
       if (i >= 0) db.modelPhotos[i] = Object.assign(db.modelPhotos[i], rec); else db.modelPhotos.unshift(rec);
     }
@@ -2184,6 +2192,58 @@
       });
     }
 
+    // Фото товара под карточку витрины: обрезаем пустые поля, кладём на фон того же цвета,
+    // что и снимок, формат 1.9:1. Фото с «сценой» (без однотонного фона) — просто кадрируем.
+    function fitProductPhoto(dataUrl) {
+      return new Promise(resolve => {
+        const img = new Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          try {
+            const W = img.width, H = img.height;
+            const sc = Math.min(1, 400 / Math.max(W, H));
+            const sw = Math.max(1, Math.round(W * sc)), sh = Math.max(1, Math.round(H * sc));
+            const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+            const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, sw, sh);
+            const px = g.getImageData(0, 0, sw, sh).data;
+            const at = (x, y) => { const i = (y * sw + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+            const corners = [at(1, 1), at(sw - 2, 1), at(1, sh - 2), at(sw - 2, sh - 2)];
+            const bg = [0, 1, 2].map(k => Math.round(corners.reduce((a, cc) => a + cc[k], 0) / 4));
+            const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+            const uniform = corners.every(cc => dist(cc, bg) < 40);
+            const OW = 1140, OH = 600;
+            const out = document.createElement('canvas'); out.width = OW; out.height = OH;
+            const o = out.getContext('2d');
+            o.imageSmoothingQuality = 'high';
+            if (uniform) {
+              let x0 = sw, y0 = sh, x1 = 0, y1 = 0;
+              for (let y = 0; y < sh; y += 1) for (let x = 0; x < sw; x += 1) { if (dist(at(x, y), bg) > 48) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+              if (x1 <= x0 || y1 <= y0) { x0 = 0; y0 = 0; x1 = sw - 1; y1 = sh - 1; }
+              const cx0 = x0 / sc, cy0 = y0 / sc, cw = (x1 - x0 + 1) / sc, ch = (y1 - y0 + 1) / sc;
+              o.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`; o.fillRect(0, 0, OW, OH);
+              const k = Math.min((OW * 0.86) / cw, (OH * 0.86) / ch);
+              const dw = cw * k, dh = ch * k;
+              o.drawImage(img, cx0, cy0, cw, ch, (OW - dw) / 2, (OH - dh) / 2, dw, dh);
+            } else {
+              const k = Math.max(OW / W, OH / H), dw = W * k, dh = H * k;
+              o.drawImage(img, (OW - dw) / 2, (OH - dh) / 2, dw, dh);
+            }
+            resolve(out.toDataURL('image/jpeg', 0.84));
+          } catch (e) { resolve(dataUrl); }
+        };
+        img.src = dataUrl;
+      });
+    }
+    async function productPhotoFromFile(file) { return fitProductPhoto(await compressImage(file, 1400, 0.88)); }
+    // Уже загруженные фото приводим к новому виду один раз
+    async function upgradeOldPhotos() {
+      if (!isAdmin()) return;
+      let changed = false;
+      for (const ph of (db.modelPhotos || [])) if (ph.src && !ph.fit) { ph.src = await fitProductPhoto(ph.src); ph.fit = 1; changed = true; }
+      for (const x of db.stock) if (x.photo && !x.photoFit && x.qty > 0) { x.photo = await fitProductPhoto(x.photo); x.photoFit = 1; changed = true; }
+      if (changed) persist();
+    }
+
     /* ---------- Логотип и иконки ---------- */
     const LOGO_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3.2"/><path d="M10.5 5.4h3" stroke-width="1.8"/><circle cx="12" cy="17.6" r="1" fill="#fff" stroke="none"/><path d="M20.2 2.2l.55 1.25 1.25.55-1.25.55-.55 1.25-.55-1.25-1.25-.55 1.25-.55z" fill="#a5f3fc" stroke="none"/></svg>`;
     function paintLogos() { document.querySelectorAll('[data-logo]').forEach(el => { if (!el.innerHTML) el.innerHTML = LOGO_SVG; }); }
@@ -2212,11 +2272,13 @@
       p.innerHTML = html;
       m.classList.remove('hidden');
       m.classList.add('flex');
+      document.body.classList.add('modal-open');
       const first = p.querySelector('input,select,textarea');
       if (first && window.innerWidth > 640) setTimeout(() => first.focus(), 60);
     }
     function closeGenModal() {
       const m = $('gen-modal');
+      document.body.classList.remove('modal-open');
       m.classList.add('hidden');
       m.classList.remove('flex');
     }
@@ -2467,6 +2529,7 @@
     }
 
     function startWorkspace() {
+      document.documentElement.style.background = document.body.style.background = '';
       $('auth-view').classList.add('hidden');
       $('storefront-view').classList.add('hidden');
       $('app-shell').classList.remove('hidden');
@@ -2507,6 +2570,7 @@
       }
       updateNavBadges();
       maybeAutoBackup();
+      setTimeout(upgradeOldPhotos, 3000);
       if (window.innerWidth >= 768 && window.innerWidth < 1100 && !$('sidebar').classList.contains('collapsed')) toggleSidebar();
       openSection(flat[0]);
     }
@@ -2572,6 +2636,18 @@
       $('sidebar').classList.remove('mobile-open');
       $('mobile-backdrop').classList.add('hidden');
     }
+
+    // Пока открыто любое окно — страница под ним не прокручивается (iPhone)
+    (function watchModals() {
+      const ids = ['gen-modal', 'return-modal', 'edit-stock-modal', 'print-modal', 'doc-print-modal', 'confirm-discard-modal', 'table-cols-modal', 'ai-chat-modal'];
+      const sync = () => {
+        const open = ids.some(id => { const m = document.getElementById(id); return m && !m.classList.contains('hidden'); }) || !!document.getElementById('label-modal') || !!document.getElementById('unit-history-modal');
+        document.body.classList.toggle('modal-open', open);
+      };
+      const obs = new MutationObserver(sync);
+      document.addEventListener('DOMContentLoaded', () => {});
+      setTimeout(() => { ids.forEach(id => { const m = document.getElementById(id); if (m) obs.observe(m, { attributes: true, attributeFilter: ['class'] }); }); obs.observe(document.body, { childList: true }); }, 0);
+    })();
 
     // Escape закрывает верхнее окно
     document.addEventListener('keydown', e => {
@@ -3055,7 +3131,7 @@
     function getDeviceVisualHtml(item) {
       const ph = modelPhotoFor(item);
       if (ph) {
-        return `<div class="device-tile bg-white"><img src="${escH(ph)}" alt="${escH(item.title)}" loading="lazy" class="w-full h-full object-contain p-2" /></div>`;
+        return `<div class="device-tile"><img src="${escH(ph)}" alt="${escH(item.title)}" loading="lazy" class="absolute inset-0 w-full h-full object-cover" /></div>`;
       }
       const [g1, g2] = colorToGradient(item);
       if (item.cat === 'accessory' || item.cat === 'other') {
@@ -3094,6 +3170,8 @@
 
     function renderStorefront() {
       const cfg = db.storefrontCfg;
+      // тёмный фон всей страницы на витрине: без светлых полос при «оттягивании» экрана на iPhone
+      document.documentElement.style.background = document.body.style.background = '#050b1d';
       $('sf-brand-name').textContent = cfg.brandName || 'iStore';
       $('sf-hero-title').textContent = cfg.heroTitle || DEFAULT_STOREFRONT.heroTitle;
       $('sf-hero-desc').textContent = cfg.heroDesc || DEFAULT_STOREFRONT.heroDesc;
@@ -3166,7 +3244,7 @@
               <span class="text-[11px] text-emerald-300 font-semibold inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${item.qty} шт.</span>
             </div>
             <h3 class="font-bold text-[15px] text-white leading-snug">${escH(item.title)}</h3>
-            <p class="text-xs text-blue-200/60 line-clamp-2">${escH(item.meta || '')}</p>
+            ${(() => { const m = (item.meta || '').split(' • ').filter(x => !/^(аксессуар|устройство)$/i.test(x.trim())).join(' • '); return m ? `<p class="text-xs text-blue-200/60 line-clamp-2">${escH(m)}</p>` : ''; })()}
           </div>
           <div class="pt-3 px-1 border-t border-white/10 flex items-center justify-between gap-2">
             <div>
@@ -3657,7 +3735,7 @@
       const file = e.target.files[0];
       if (!file) return;
       try {
-        intakePhotoData = await compressImage(file);
+        intakePhotoData = await productPhotoFromFile(file);
         renderPhotoThumb();
         updateIntakePreviewCard();
       } catch (err) { notify('Не удалось прочитать фото', true); }
@@ -5274,6 +5352,9 @@
       $('edit-st-photo').value = editStockSnapshot.photo.startsWith('data:') ? '' : editStockSnapshot.photo;
       $('edit-st-photo').dataset.data = editStockSnapshot.photo;
       $('edit-st-qty').disabled = item.cat === 'iphone';
+      $('edit-st-imei2').parentElement.classList.toggle('hidden', item.cat !== 'iphone');
+      $('edit-st-serial').parentElement.classList.toggle('hidden', item.cat !== 'iphone');
+      $('edit-st-imei').previousElementSibling.textContent = item.cat === 'iphone' ? 'IMEI 1' : 'Штрихкод';
       const m = $('edit-stock-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
@@ -5304,7 +5385,7 @@
       const file = e.target.files[0];
       if (!file) return;
       try {
-        $('edit-st-photo').dataset.data = await compressImage(file);
+        $('edit-st-photo').dataset.data = await productPhotoFromFile(file);
         $('edit-st-photo').value = '';
         $('edit-st-photo').placeholder = 'Фото загружено с устройства ✓';
       } catch (err) { notify('Не удалось прочитать фото', true); }
@@ -7263,7 +7344,7 @@
       e.target.value = '';
       if (!file) return;
       try {
-        const src = await compressImage(file);
+        const src = await productPhotoFromFile(file);
         setModelPhoto(decodeURIComponent(encKey), src, decodeURIComponent(encLabel));
         logEvent('studio', 'Фото модели', decodeURIComponent(encLabel));
         renderModelPhotos();
@@ -8032,7 +8113,7 @@
       e.target.value = '';
       if (!f) return;
       try {
-        tiPhotoData = await compressImage(f);
+        tiPhotoData = await productPhotoFromFile(f);
         document.getElementById('ti-photo-thumb').innerHTML = `<img src="${tiPhotoData}" class="w-full h-full object-cover" />`;
       } catch (err) { notify('Не удалось прочитать фото', true); }
     }
