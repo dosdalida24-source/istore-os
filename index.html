@@ -826,8 +826,7 @@
                 </div>
 
                 <div id="intake-iphone-fields" class="space-y-4">
-                  <div id="dynamic-iphone-groups" class="space-y-3.5"></div>
-                  <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-100">
+                  <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-zinc-100">
                     <span class="text-xs font-semibold text-zinc-600 mr-1">Состояние:</span>
                     <button onclick="setIntakeCond('new')" id="icond-new" class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Новый • 12 мес.</button>
                     <button onclick="setIntakeCond('used')" id="icond-used" class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Б/У • 3 мес.</button>
@@ -837,6 +836,7 @@
                       <span class="text-xs text-zinc-500">%</span>
                     </div>
                   </div>
+                  <div id="dynamic-iphone-groups" class="space-y-3.5"></div>
                 </div>
 
                 <div id="intake-other-fields" class="space-y-3 hidden">
@@ -1745,7 +1745,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261201204820';
+    const BUILD_ID = '20261201210109';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -3694,6 +3694,64 @@
     let intakeCat = 'iphone';
     let intakeCond = 'new';
     let intakeSelected = { models: 'iPhone 17', tiers: 'Pro', storages: '256GB', colors: '', simTypes: 'SIM + eSIM' };
+    let newIntakeSel = intakeSelected, usedIntakeSel = { models: 'iPhone 15', tiers: 'Pro', storages: '', colors: '', simTypes: '' };
+    // Справочник Б/У: модели с iPhone 13, у каждой модификации свои память и цвета
+    const USED_CATALOG = (() => {
+      const S3 = ['128GB', '256GB', '512GB'], S4 = ['128GB', '256GB', '512GB', '1TB'], P3 = ['256GB', '512GB', '1TB'], S2 = ['256GB', '512GB'];
+      const SIM1 = ['SIM + eSIM'], SIM2 = ['SIM + eSIM', 'Dual eSIM'];
+      const c13 = ['Midnight', 'Starlight', 'Blue', 'Pink', 'Green', 'Red'], c13p = ['Graphite', 'Gold', 'Silver', 'Sierra Blue', 'Alpine Green'];
+      const c14 = ['Midnight', 'Starlight', 'Blue', 'Purple', 'Yellow', 'Red'], c14p = ['Space Black', 'Silver', 'Gold', 'Deep Purple'];
+      const c15 = ['Black', 'Blue', 'Green', 'Yellow', 'Pink'], c15p = ['Black Titanium', 'White Titanium', 'Blue Titanium', 'Natural Titanium'];
+      const c16 = ['Black', 'White', 'Pink', 'Teal', 'Ultramarine'], c16p = ['Black Titanium', 'White Titanium', 'Natural Titanium', 'Desert Titanium'];
+      return {
+        'iPhone 13': { 'Обычный': [S3, c13, SIM1], 'mini': [S3, c13, SIM1], 'Pro': [S4, c13p, SIM1], 'Pro Max': [S4, c13p, SIM1] },
+        'iPhone 14': { 'Обычный': [S3, c14, SIM2], 'Plus': [S3, c14, SIM2], 'Pro': [S4, c14p, SIM2], 'Pro Max': [S4, c14p, SIM2] },
+        'iPhone 15': { 'Обычный': [S3, c15, SIM2], 'Plus': [S3, c15, SIM2], 'Pro': [S4, c15p, SIM2], 'Pro Max': [P3, c15p, SIM2] },
+        'iPhone 16': { 'Обычный': [S3, c16, SIM2], 'e': [S3, ['Black', 'White'], SIM2], 'Plus': [S3, c16, SIM2], 'Pro': [S4, c16p, SIM2], 'Pro Max': [P3, c16p, SIM2] },
+        'iPhone 17': { 'Обычный': [S2, ['Black', 'White', 'Mist Blue', 'Sage', 'Lavender'], SIM2], 'e': [S2, ['Black', 'White', 'Soft Pink'], SIM2], 'Air': [P3, ['Space Black', 'Cloud White', 'Light Gold', 'Sky Blue'], ['Dual eSIM']], 'Pro': [P3, ['Silver', 'Cosmic Orange', 'Deep Blue'], SIM2], 'Pro Max': [[...P3, '2TB'], ['Silver', 'Cosmic Orange', 'Deep Blue'], SIM2] }
+      };
+    })();
+    // Б/У: справочник + более новые модели из настроек приёмки (iPhone 18 и т.д.)
+    function usedCatalog() {
+      const cat = { ...USED_CATALOG };
+      (db.intakeModels || []).forEach(m => {
+        const g = +(/iphone\s*(\d+)/i.exec(m) || [])[1];
+        if (!g || g <= 17 || cat[m]) return;
+        const prof = db.modelProfiles[m]; if (!prof) return;
+        cat[m] = {};
+        (prof.tiers || ['Обычный']).forEach(t => { cat[m][t] = [prof.storages || [], prof.colors || [], prof.simTypes || []]; });
+      });
+      return cat;
+    }
+    function syncUsedSelection() {
+      const cat = usedCatalog(), sel = usedIntakeSel;
+      if (!cat[sel.models]) sel.models = Object.keys(cat)[0];
+      const tiers = Object.keys(cat[sel.models]);
+      if (!tiers.includes(sel.tiers)) sel.tiers = tiers[0];
+      const [st, col, sim] = cat[sel.models][sel.tiers];
+      if (!st.includes(sel.storages)) sel.storages = st[0] || '';
+      if (!col.includes(sel.colors)) sel.colors = col[0] || '';
+      if (!sim.includes(sel.simTypes)) sel.simTypes = sim[0] || '';
+      return cat;
+    }
+    function renderUsedBuilder(container) {
+      const cat = syncUsedSelection(), sel = usedIntakeSel;
+      const [st, col, sim] = cat[sel.models][sel.tiers];
+      const tierLabel = t => t === 'Обычный' ? 'Обычный' : t === 'e' ? sel.models.replace('iPhone ', '') + 'e' : t;
+      const groups = [
+        ['models', 'Модель', Object.keys(cat), x => x.replace('iPhone ', '')],
+        ['tiers', 'Модификация', Object.keys(cat[sel.models]), tierLabel],
+        ['storages', 'Память', st, x => x],
+        ['colors', 'Цвет', col, x => x],
+        ['simTypes', 'SIM', sim, x => x]
+      ];
+      container.innerHTML = groups.filter(g => g[2].length > 1 || g[0] === 'models').map(([key, label, items, show]) => `
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">${label}${key === 'models' ? ' <span class="normal-case tracking-normal font-normal text-amber-700">• Б/У</span>' : ''}</div>
+          <div class="flex flex-wrap gap-1.5">${items.map(v => `<button type="button" data-k="${key}" data-v="${escH(v)}" class="chip px-3 py-1.5 rounded-xl text-xs font-medium border ${sel[key] === v ? 'active' : 'bg-white border-zinc-200 text-zinc-700 hover:border-blue-300'} cursor-pointer">${escH(show(v))}</button>`).join('')}</div>
+        </div>`).join('');
+      container.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { sel[b.dataset.k] = b.dataset.v; renderIntakeBuilder(); });
+    }
     let intakeEditMode = false;
     let intakeEditSnapshot = null;
     let intakePhotoData = '';
@@ -3835,13 +3893,16 @@
       renderIntakeBuilder();
     }
     function setIntakeCond(cond) {
+      const changed = intakeCond !== cond;
       intakeCond = cond;
+      intakeSelected = cond === 'used' ? usedIntakeSel : newIntakeSel;
       $('icond-new').className = `px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${cond === 'new' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}`;
       $('icond-used').className = `px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${cond === 'used' ? 'bg-amber-500 text-white shadow-sm' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}`;
       const w = $('intake-battery-wrap');
       w.classList.toggle('hidden', cond === 'new');
       w.classList.toggle('flex', cond !== 'new');
-      updateIntakePreviewCard();
+      $('btn-toggle-intake-edit').classList.toggle('hidden', cond === 'used');
+      if (changed) renderIntakeBuilder(); else updateIntakePreviewCard();
     }
     function toggleIntakeEditMode() {
       if (!intakeEditMode) {
@@ -3881,8 +3942,10 @@
     }
 
     function renderIntakeBuilder() {
-      syncSelectionWithModelProfile();
       const container = $('dynamic-iphone-groups');
+      if (intakeCond === 'used' && !intakeEditMode) { intakeSelected = usedIntakeSel; renderUsedBuilder(container); renderCustomIntakeFields(); return; }
+      intakeSelected = newIntakeSel;
+      syncSelectionWithModelProfile();
       container.innerHTML = '';
       const currentModel = intakeSelected.models || '';
       const prof = getActiveModelProfile();
@@ -3944,6 +4007,9 @@
         container.appendChild(block);
       });
 
+      renderCustomIntakeFields();
+    }
+    function renderCustomIntakeFields() {
       const customBox = $('custom-intake-fields-box');
       const prevVals = {};
       customBox.querySelectorAll('input[data-cf]').forEach(i => prevVals[i.dataset.cf] = i.value);
@@ -4188,7 +4254,7 @@
       }).filter(Boolean);
       if (intakeCat === 'iphone') {
         const m = intakeSelected.models || 'iPhone';
-        const t = intakeSelected.tiers && intakeSelected.tiers !== 'Обычный' ? ` ${intakeSelected.tiers}` : '';
+        const t = intakeSelected.tiers === 'e' ? 'e' : intakeSelected.tiers && intakeSelected.tiers !== 'Обычный' ? ` ${intakeSelected.tiers}` : '';
         const st = intakeSelected.storages ? ` ${intakeSelected.storages}` : '';
         const col = intakeSelected.colors ? ` ${intakeSelected.colors}` : '';
         const bat = Math.min(100, Math.max(1, Number($('intake-battery').value) || 0));
