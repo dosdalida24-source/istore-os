@@ -3178,11 +3178,20 @@
       const groups = new Map();
       db.stock.filter(x => x.qty > 0 && !x.defect).forEach(x => {
         const key = [x.cat, x.title, x.cond, x.cat === 'iphone' ? (x.cond === 'used' ? x.id : '') : x.id].join('|');
-        const g = groups.get(key);
+        // вариант внутри модели: тип SIM (у каждого своё наличие и цена)
+        const sim = x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : '';
+        let g = groups.get(key);
         if (g) { g.qty += x.qty; g.minPrice = Math.min(g.minPrice, x.retail); g.maxPrice = Math.max(g.maxPrice, x.retail); if (!g.photo && x.photo) g.photo = x.photo; g.ts = Math.max(g.ts, x.ts || 0); }
-        else groups.set(key, { ...x, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0 });
+        else { g = { ...x, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0, variants: {} }; groups.set(key, g); }
+        const v = g.variants[sim] || (g.variants[sim] = { sim, qty: 0, min: x.retail, max: x.retail });
+        v.qty += x.qty; v.min = Math.min(v.min, x.retail); v.max = Math.max(v.max, x.retail);
       });
-      return [...groups.values()];
+      return [...groups.values()].map(g => {
+        const vs = Object.values(g.variants || {}).sort((a, b) => b.qty - a.qty);
+        g.variantList = vs;
+        if (vs.length > 1) g.meta = (g.meta || '').split(' • ').filter(t => !/sim/i.test(t)).join(' • ');
+        return g;
+      });
     }
 
     function renderStorefront() {
@@ -3262,6 +3271,7 @@
             </div>
             <h3 class="font-bold text-[15px] text-white leading-snug">${escH(item.title)}</h3>
             ${(() => { const m = (item.meta || '').split(' • ').filter(x => !/^(аксессуар|устройство)$/i.test(x.trim())).join(' • '); return m ? `<p class="text-xs text-blue-200/60 line-clamp-2">${escH(m)}</p>` : ''; })()}
+            ${(item.variantList || []).length > 1 ? `<div class="mt-2 space-y-1">${item.variantList.map(v => `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-xs"><span class="text-blue-100 font-medium">${escH(v.sim || 'Другое')}</span><span class="text-blue-200/70 whitespace-nowrap">${v.qty} шт. • <b class="text-white num">${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</b></span></div>`).join('')}</div>` : ''}
           </div>
           <div class="pt-3 px-1 border-t border-white/10 flex items-center justify-between gap-2">
             <div>
@@ -3331,7 +3341,9 @@
       const loose = !matched.length && words.length ? available.filter(x => words.some(w => x.title.toLowerCase().includes(w))) : [];
       const list = matched.length ? matched : loose.length ? loose : available;
       const head = matched.length ? 'Да, есть в наличии:' : loose.length ? 'Похожие позиции в наличии:' : 'Сейчас в наличии:';
-      const lines = list.slice(0, 6).map(x => `• ${x.title}${x.cond === 'used' ? ' (Б/У)' : ''} — ${x.minPrice === x.maxPrice ? fmt(x.minPrice) : 'от ' + fmt(x.minPrice)}, ${x.qty} шт.`);
+      const lines = list.slice(0, 6).map(x => (x.variantList || []).length > 1
+        ? `• ${x.title}${x.cond === 'used' ? ' (Б/У)' : ''}:\n` + x.variantList.map(v => `   – ${v.sim || 'другое'}: ${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}, ${v.qty} шт.`).join('\n')
+        : `• ${x.title}${x.cond === 'used' ? ' (Б/У)' : ''}${x.variantList && x.variantList[0] && x.variantList[0].sim ? ' (' + x.variantList[0].sim + ')' : ''} — ${x.minPrice === x.maxPrice ? fmt(x.minPrice) : 'от ' + fmt(x.minPrice)}, ${x.qty} шт.`);
       return head + '\n' + lines.join('\n') + (list.length > 6 ? `\n…и ещё ${list.length - 6} поз. в каталоге` : '');
     }
     function sendAiMessage() {
