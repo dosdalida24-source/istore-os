@@ -1100,7 +1100,29 @@
         </section>
 
         <!-- ================= 4. ИСТОРИЯ ПРОДАЖ, КАЛЕНДАРЬ ОТЧЕТОВ И ВОЗВРАТЫ ================= -->
+        <section id="sec-nomenclature" class="smooth-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative flex-1 min-w-[200px]">
+                <svg class="ico absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="nom-q" type="text" oninput="renderNomenclature()" placeholder="Наименование, код, штрихкод" class="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 rounded-xl" />
+              </div>
+              <button onclick="openNomCard()" class="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Создать</button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="nom-kinds" class="flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+              <label class="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer"><input id="nom-instock" type="checkbox" onchange="renderNomenclature()" class="accent-blue-600 w-4 h-4" />Только в наличии</label>
+            </div>
+          </div>
+          <div id="nom-list" class="card overflow-hidden"></div>
+        </section>
+
         <section id="sec-history" class="smooth-panel hidden space-y-4">
+          <div class="card p-1.5 sm:p-2 grid grid-cols-2 sm:flex gap-1">
+            <button id="htab-sales" onclick="switchHistTab('sales')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Продажи и чеки</button>
+            <button id="htab-rr" onclick="switchHistTab('rr')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Отчёты о розничных продажах</button>
+          </div>
+          <div id="hist-sales" class="space-y-4">
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div class="flex flex-wrap items-end gap-2.5">
@@ -1148,7 +1170,17 @@
             </div>
             <div id="sales-history-list"></div>
           </div>
+          </div>
+          <div id="hist-rr" class="space-y-4 hidden">
+            <div class="card p-4 flex flex-wrap items-end gap-2.5">
+              <div class="flex-1 min-w-[180px]"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Поиск</label><input id="rr-q" oninput="renderRetailReports()" placeholder="Номер, дата, товар" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" /></div>
+              <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">С</label><input id="rr-from" type="date" onchange="renderRetailReports()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" /></div>
+              <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">По</label><input id="rr-to" type="date" onchange="renderRetailReports()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" /></div>
+            </div>
+            <div id="rr-list" class="card overflow-hidden"></div>
+          </div>
         </section>
+
         <!-- ================= 5. БАНКИ, КОМИССИИ И ЧИСТЫЙ ДОХОД (ТОЛЬКО НАЧАЛЬНИК) ================= -->
         <section id="sec-banks" class="smooth-panel hidden space-y-4">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -1661,7 +1693,7 @@
   <div id="doc-print-modal" class="fixed inset-0 modal-backdrop z-[56] hidden items-start justify-center p-4 overflow-y-auto">
     <div class="modal-panel bg-white rounded-2xl max-w-[860px] w-full p-6 sm:p-8 shadow-2xl my-4 space-y-4">
       <div class="flex items-center justify-between border-b border-zinc-200 pb-3 no-print">
-        <div class="text-xs text-zinc-500">Приходная накладная (A4)</div>
+        <div class="text-xs text-zinc-500">Печать документа (A4)</div>
         <div class="flex gap-2">
           <button onclick="closeDocPrint()" class="px-3.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Закрыть</button>
           <button onclick="printDocumentNow()" class="px-4 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Печать</button>
@@ -1854,7 +1886,8 @@
         supplierPayments: [],
         modelPhotos: [],
         activeDraftId: null,
-        seq: { chk: 0, doc: 0, ret: 0, pay: 0, ti: 0 },
+        seq: { chk: 0, doc: 0, ret: 0, pay: 0, ti: 0, nom: 0 },
+        nomenclature: [],
         audit: []
       };
     }
@@ -1863,7 +1896,7 @@
     function normalizeDb(raw) {
       const base = freshDb();
       const d = Object.assign({}, base, raw || {});
-      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
+      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos', 'nomenclature'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
       // Фото из отдельных телефонов переносим в фото модели (одно на все объёмы памяти)
       if (!d.photosMigrated) d.stock.forEach(x => {
         if (x.photo && x.cat === 'iphone') {
@@ -1880,7 +1913,7 @@
       d.storefrontCfg = Object.assign({}, DEFAULT_STOREFRONT, d.storefrontCfg || {});
       d.telegram = Object.assign({ enabled: false, botToken: '', chatId: '' }, d.telegram || {});
       d.shifts = d.shifts || {};
-      d.seq = Object.assign({ chk: 0, doc: 0, ret: 0, pay: 0, ti: 0 }, d.seq || {});
+      d.seq = Object.assign({ chk: 0, doc: 0, ret: 0, pay: 0, ti: 0, nom: 0 }, d.seq || {});
       if (!Array.isArray(d.stockColumns) || !d.stockColumns.length) d.stockColumns = base.stockColumns;
       if (!d.stockColumns.some(c => c.key === 'added')) d.stockColumns.splice(Math.min(3, d.stockColumns.length), 0, { key: 'added', label: 'Приёмка', visible: true });
       // Банковские ставки
@@ -1901,6 +1934,7 @@
       d.users.forEach(u => { if (u.password && !u.passHash) setUserPassword(u, String(u.password)); });
       // Нумерация чеков продолжает существующую
       d.sales.forEach(s => { const n = parseInt(String(s.num || '').replace(/\D/g, ''), 10); if (n > d.seq.chk) d.seq.chk = n; });
+      relinkNomenclature(d);
       d.version = APP_VERSION;
       return d;
     }
@@ -1985,6 +2019,78 @@
       (d.sales || []).forEach(s => (s.items || []).forEach(i => { if (i.stockId) i.stockId = fix(i.stockId); }));
     }
 
+    // ---------- СПРАВОЧНИК «НОМЕНКЛАТУРА» ----------
+    // У каждого товара свой код (00-000001). Склад, накладные и чеки ссылаются на код (nomId),
+    // поэтому переименование в справочнике меняет название везде.
+    const NOM_KINDS = { iphone: 'iPhone', accessory: 'Аксессуар', other: 'Устройство' };
+    function nomKind(cat) { return cat === 'iphone' ? 'iphone' : cat === 'other' ? 'other' : 'accessory'; }
+    function nomCode(n) { return '00-' + String(n).padStart(6, '0'); }
+    function relinkNomenclature(d) {
+      if (!d) return;
+      d.nomenclature = Array.isArray(d.nomenclature) ? d.nomenclature : [];
+      d.seq = d.seq || {};
+      const byId = new Map(), byKey = new Map();
+      d.nomenclature.forEach(n => { byId.set(n.id, n); byKey.set(n.cat + '|' + normTitle(n.name), n); const c = parseInt(String(n.code || '').replace(/\D/g, ''), 10); if (c > (d.seq.nom || 0)) d.seq.nom = c; });
+      const visit = (rec, cat, code, meta, ts) => {
+        if (!rec || !rec.title) return;
+        cat = nomKind(cat);
+        let n = rec.nomId ? byId.get(rec.nomId) : null;
+        if (!n || n.cat !== cat || normTitle(n.name) !== normTitle(rec.title)) {
+          const key = cat + '|' + normTitle(rec.title);
+          n = byKey.get(key);
+          if (!n) {
+            d.seq.nom = (d.seq.nom || 0) + 1;
+            n = { id: uid('nom'), code: nomCode(d.seq.nom), name: String(rec.title).replace(/\s+/g, ' ').trim(), cat, barcode: '', meta: meta || '', createdAt: nowStr(), ts: ts || Date.now() };
+            d.nomenclature.push(n); byId.set(n.id, n); byKey.set(key, n);
+          }
+        }
+        if (rec.nomId !== n.id) rec.nomId = n.id;
+        if (cat !== 'iphone' && code && !n.barcode) n.barcode = code;
+      };
+      (d.stock || []).forEach(x => visit(x, x.cat, codeOf(x), x.meta, x.ts));
+      (d.docs || []).forEach(doc => (doc.lines || []).forEach(l => visit(l, l.cat, l.barcode, l.meta)));
+      (d.sales || []).forEach(s => (s.items || []).forEach(i => { const st = (d.stock || []).find(x => x.id === i.stockId); visit(i, i.cat || (st && st.cat) || 'accessory', '', ''); }));
+    }
+    function nomById(id) { return (db.nomenclature || []).find(n => n.id === id) || null; }
+    function nomByName(cat, name) { const k = normTitle(name); return (db.nomenclature || []).find(n => n.cat === nomKind(cat) && normTitle(n.name) === k) || null; }
+    function nomUsage(id) {
+      return {
+        stock: db.stock.filter(x => x.nomId === id),
+        lines: db.docs.flatMap(d => (d.lines || []).filter(l => l.nomId === id).map(l => ({ d, l }))),
+        sales: db.sales.flatMap(s => (s.items || []).filter(i => i.nomId === id).map(i => ({ s, i })))
+      };
+    }
+    // Переименование: новое название во всех записях с этим кодом (+ фото модели)
+    function renameNomenclature(id, newName) {
+      const n = nomById(id);
+      newName = String(newName || '').replace(/\s+/g, ' ').trim();
+      if (!n || !newName || newName === n.name) return '';
+      const other = nomByName(n.cat, newName);
+      if (other && other.id !== id) return `Такое наименование уже есть: ${other.code} «${other.name}»`;
+      const oldName = n.name;
+      const oldKey = photoKey({ cat: n.cat, title: oldName }), newKey = photoKey({ cat: n.cat, title: newName });
+      n.name = newName;
+      db.stock.forEach(x => { if (x.nomId === id) x.title = newName; });
+      db.docs.forEach(d => (d.lines || []).forEach(l => { if (l.nomId === id) l.title = newName; }));
+      db.sales.forEach(s => (s.items || []).forEach(i => { if (i.nomId === id) i.title = newName; }));
+      const ph = (db.modelPhotos || []).find(p => p.id === oldKey);
+      if (ph && oldKey !== newKey && !(db.modelPhotos || []).some(p => p.id === newKey)) { ph.id = newKey; ph.label = photoLabelOf({ title: newName }); }
+      logEvent('stock', `Переименована номенклатура ${n.code}`, `«${oldName}» → «${newName}»`);
+      return '';
+    }
+    // Объединение дублей: все записи переходят на код target, лишняя карточка удаляется
+    function mergeNomenclature(fromId, toId) {
+      const a = nomById(fromId), b = nomById(toId);
+      if (!a || !b || a.id === b.id) return;
+      db.stock.forEach(x => { if (x.nomId === a.id) { x.nomId = b.id; x.title = b.name; } });
+      db.docs.forEach(d => (d.lines || []).forEach(l => { if (l.nomId === a.id) { l.nomId = b.id; l.title = b.name; } }));
+      db.sales.forEach(s => (s.items || []).forEach(i => { if (i.nomId === a.id) { i.nomId = b.id; i.title = b.name; } }));
+      if (!b.barcode && a.barcode) b.barcode = a.barcode;
+      db.nomenclature = db.nomenclature.filter(n => n.id !== a.id);
+      mergeDuplicateStock(db);
+      logEvent('stock', `Объединена номенклатура`, `${a.code} «${a.name}» → ${b.code} «${b.name}»`);
+    }
+
     // Фото модели: одно на «модель + модификация + цвет» без учёта памяти.
     // iPhone 18 Pro 256GB Burgundy и 1TB Burgundy → одно фото; Pro Max — отдельное.
     function photoKey(it) {
@@ -2025,6 +2131,7 @@
     }
 
     function persist() {
+      relinkNomenclature(db);
       Storage.save(db);
       if (typeof Cloud !== 'undefined') Cloud.schedulePush();
       if (!$('storefront-view').classList.contains('hidden')) renderStorefront();
@@ -2085,6 +2192,7 @@
       dashboard: '<path d="M3 13h8V3H3zM13 21h8V11h-8zM13 3v6h8V3zM3 21h8v-6H3z"/>',
       sales: '<circle cx="9" cy="21" r="1.4"/><circle cx="19" cy="21" r="1.4"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22.5 7H6.2"/>',
       intake: '<path d="M21 8.5V17a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 17V8.5"/><path d="M3.3 7.3 12 12.3l8.7-5"/><path d="M12 22.3V12.3"/><path d="M16.5 2v6M13.5 5h6"/>',
+      nomenclature: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
       stock: '<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
       tradein: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
       history: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/>',
@@ -2337,6 +2445,7 @@
       intake: { label: 'Приёмка', title: 'Приёмка товара', sub: 'Накладные, поставщики, сканер IMEI', admin: true },
       stock: { label: 'Склад', title: 'Склад и остатки', sub: 'Наличие, ценники, история каждого устройства' },
       tradein: { label: 'Trade-in', title: 'Trade-in: оценка и выкуп', sub: 'Оценка по таблице цен и приёмка на склад' },
+      nomenclature: { label: 'Номенклатура', title: 'Номенклатура', sub: 'Справочник товаров с кодами', admin: true },
       history: { label: 'Отчёты', title: 'Отчёты и возвраты', sub: 'Продажи за период, детализация, возвраты' },
       banks: { label: 'Финансы', title: 'Банки и чистый доход', sub: 'Наценки, комиссии, Telegram', admin: true },
       employees: { label: 'Сотрудники', title: 'Сотрудники и доступы', sub: 'Одобрение, права, пароли', admin: true },
@@ -2347,7 +2456,7 @@
 
     function menuItems() {
       return isAdmin()
-        ? [{ g: 'Работа', items: ['dashboard', 'sales', 'intake', 'stock', 'tradein'] }, { g: 'Аналитика', items: ['history', 'banks'] }, { g: 'Управление', items: ['employees', 'audit', 'studio'] }]
+        ? [{ g: 'Работа', items: ['dashboard', 'sales', 'intake', 'stock', 'nomenclature', 'tradein'] }, { g: 'Аналитика', items: ['history', 'banks'] }, { g: 'Управление', items: ['employees', 'audit', 'studio'] }]
         : [{ g: 'Работа', items: ['sales', 'stock', 'tradein', 'history'] }];
     }
 
@@ -2440,11 +2549,12 @@
       if (secId === 'intake') initIntakeSection();
       if (secId === 'stock') renderStockView();
       if (secId === 'tradein') renderTradeIn();
-      if (secId === 'history') renderSalesHistory();
+      if (secId === 'history') switchHistTab(histTab);
       if (secId === 'banks') renderBankAndNetIncomeSection();
       if (secId === 'employees') renderEmployees();
       if (secId === 'audit') renderAudit();
       if (secId === 'studio') renderStudioForm();
+      if (secId === 'nomenclature') renderNomenclature();
       closeMobileSidebar();
       window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     }
@@ -2497,7 +2607,7 @@
     const CLOUD_CFG = /*CLOUD_CONFIG*/{ url: '', anonKey: '' }/*END_CLOUD_CONFIG*/;
     const STORE_KEY_LS = 'istore_os_store_key';
     const SHADOW_LS = 'istore_os_shadow';
-    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'modelPhotos'];
+    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'modelPhotos', 'nomenclature'];
     const LOCAL_ONLY_KEYS = ['activeDraftId'];
 
     function fnv(str) {
@@ -2787,7 +2897,8 @@
       switch (currentSection) {
         case 'dashboard': renderDashboard(); break;
         case 'stock': if (!typing) renderStockView(); break;
-        case 'history': if (!typing) renderSalesHistory(); break;
+        case 'history': if (!typing) (histTab === 'rr' ? renderRetailReports() : renderSalesHistory()); break;
+        case 'nomenclature': if (!typing) renderNomenclature(); break;
         case 'sales': renderPosCatalog(); if (!typing) renderPosReceipts(); break;
         case 'employees': renderEmployees(); break;
         case 'audit': renderAudit(); break;
@@ -3493,18 +3604,13 @@
     /* ---------- Аксессуары: поиск по штрихкоду и названию ---------- */
     // Всё, что когда-либо было на складе или в накладных: одно название на товар
     function nomenclature(catFilter) {
-      const map = new Map();
-      const add = (x, fromDoc) => {
-        if (!x || !x.title || (catFilter && x.cat !== catFilter)) return;
-        const k = (x.cat === 'iphone' ? 'i|' : 'a|') + normTitle(x.title);
-        const cur = map.get(k);
-        const qty = fromDoc ? 0 : (x.qty || 0);
-        if (!cur) map.set(k, { title: x.title, cat: x.cat, meta: x.meta || '', barcode: codeOf(x), cost: x.cost || 0, retail: x.retail || 0, qty, ts: x.ts || 0, cond: x.cond });
-        else { cur.qty += qty; if (!cur.barcode && codeOf(x)) cur.barcode = codeOf(x); if ((x.ts || 0) > cur.ts) { cur.cost = x.cost || cur.cost; cur.retail = x.retail || cur.retail; cur.ts = x.ts || cur.ts; } }
-      };
-      db.stock.forEach(x => add(x, false));
-      db.docs.forEach(d => (d.lines || []).forEach(l => add({ ...l, imei: l.barcode }, true)));
-      return [...map.values()].sort((a, b) => (b.qty > 0) - (a.qty > 0) || a.title.localeCompare(b.title, 'ru'));
+      const agg = new Map();
+      db.stock.forEach(x => { const a = agg.get(x.nomId) || { qty: 0, ts: 0, cost: 0, retail: 0, meta: '', cond: '' }; a.qty += x.qty > 0 && !x.defect ? x.qty : 0; if ((x.ts || 0) >= a.ts) { a.ts = x.ts || 0; a.cost = x.cost || a.cost; a.retail = x.retail || a.retail; a.meta = x.meta || a.meta; a.cond = x.cond; } agg.set(x.nomId, a); });
+      db.docs.forEach(d => (d.lines || []).forEach(l => { if (!agg.has(l.nomId)) agg.set(l.nomId, { qty: 0, ts: 0, cost: l.cost || 0, retail: l.retail || 0, meta: l.meta || '', cond: l.cond }); }));
+      return (db.nomenclature || []).filter(n => !catFilter || n.cat === nomKind(catFilter)).map(n => {
+        const a = agg.get(n.id) || { qty: 0, ts: 0, cost: 0, retail: n.retail || 0, meta: n.meta || '', cond: '' };
+        return { id: n.id, code: n.code, title: n.name, cat: n.cat, meta: a.meta || n.meta || '', barcode: n.barcode || '', cost: a.cost, retail: n.retail || a.retail, qty: a.qty, ts: a.ts, cond: a.cond || (n.cat === 'accessory' ? 'acc' : 'new') };
+      }).sort((x, y) => (y.qty > 0) - (x.qty > 0) || x.title.localeCompare(y.title, 'ru'));
     }
     function nomOptions(catFilter) {
       return nomenclature(catFilter).slice(0, 400).map(n => `<option value="${escH(n.title)}" label="${escH((n.qty > 0 ? 'в наличии ' + n.qty + ' шт.' : 'нет в наличии') + ' • ' + fmt(n.retail))}"></option>`).join('');
@@ -5214,7 +5320,13 @@
         if (db.stock.some(x => x.id !== id && x.qty > 0 && (x.imei === imei || x.imei2 === imei))) return notify('Такой IMEI уже есть на складе', true);
       }
       const before = `${item.title}, ${fmt(item.cost)} / ${fmt(item.retail)}, ${item.qty} шт.`;
-      item.title = $('edit-st-title').value.trim() || item.title;
+      const newTitle = $('edit-st-title').value.replace(/\s+/g, ' ').trim();
+      if (newTitle && newTitle !== item.title) {
+        const other = nomByName(item.cat, newTitle);
+        if (other && other.id !== item.nomId) item.title = other.name; // перенос на другой товар справочника
+        else if (item.nomId) { const e = renameNomenclature(item.nomId, newTitle); if (e) return notify(e, true); }
+        else item.title = newTitle;
+      }
       item.meta = $('edit-st-meta').value.trim();
       item.cond = $('edit-st-cond').value;
       item.imei = imei || item.imei;
@@ -5468,6 +5580,7 @@
       } else {
         cart.push({
           stockId: item.id,
+          nomId: item.nomId,
           cat: item.cat,
           cond: item.cond,
           battery: item.battery || 100,
@@ -5770,6 +5883,7 @@
         tradeInDocId: tiDoc ? tiDoc.id : '',
         items: cart.map(c => ({
           stockId: c.stockId,
+          nomId: c.nomId,
           title: c.title,
           imei: c.imei,
           imei2: c.imei2,
@@ -5995,6 +6109,265 @@
     }
 
     // --- ЧАСТИЧНЫЙ И ПОЛНЫЙ ВОЗВРАТ ТОВАРОВ ПО ЧЕКУ ---
+    // ======== СПРАВОЧНИК НОМЕНКЛАТУРЫ ========
+    let nomKindFilter = 'all';
+    function setNomKind(k) { nomKindFilter = k; renderNomenclature(); }
+    function nomRows() {
+      const q = ($('nom-q').value || '').toLowerCase().trim();
+      const only = $('nom-instock').checked;
+      return nomenclature().filter(n => (nomKindFilter === 'all' || n.cat === nomKindFilter) && (!only || n.qty > 0) &&
+        (!q || [n.code, n.title, n.barcode].join(' ').toLowerCase().includes(q)))
+        .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    }
+    function renderNomenclature() {
+      const all = nomenclature();
+      const cnt = k => all.filter(n => k === 'all' || n.cat === k).length;
+      $('nom-kinds').innerHTML = [['all', 'Все'], ['iphone', 'iPhone'], ['accessory', 'Аксессуары'], ['other', 'Устройства']].map(([k, l]) => `<button onclick="setNomKind('${k}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer ${nomKindFilter === k ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:border-blue-300'}">${l} <span class="opacity-60">${cnt(k)}</span></button>`).join('');
+      const rows = nomRows();
+      if (!rows.length) { $('nom-list').innerHTML = `<div class="p-10 text-center text-xs text-zinc-400">${all.length ? 'Ничего не найдено' : 'Справочник пуст — товары появятся после приёмки'}</div>`; return; }
+      $('nom-list').innerHTML = `<div class="hidden md:block overflow-x-auto"><table class="w-full text-xs">
+        <thead><tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide text-zinc-500 text-left">
+          <th class="py-2.5 px-4 font-semibold">Код</th><th class="py-2.5 px-3 font-semibold">Наименование</th><th class="py-2.5 px-3 font-semibold">Вид</th><th class="py-2.5 px-3 font-semibold">Штрихкод</th><th class="py-2.5 px-3 font-semibold text-right">Остаток</th><th class="py-2.5 px-4 font-semibold text-right">Цена</th>
+        </tr></thead>
+        <tbody class="divide-y divide-zinc-100">${rows.map(n => `<tr onclick="openNomCard('${n.id}')" class="cursor-pointer hover:bg-blue-50/50">
+          <td class="py-2.5 px-4 font-mono text-zinc-500 whitespace-nowrap">${escH(n.code)}</td>
+          <td class="py-2.5 px-3 font-semibold text-zinc-900">${escH(n.title)}</td>
+          <td class="py-2.5 px-3 text-zinc-600 whitespace-nowrap">${NOM_KINDS[n.cat]}</td>
+          <td class="py-2.5 px-3 font-mono text-zinc-500">${escH(n.barcode || '')}</td>
+          <td class="py-2.5 px-3 text-right num whitespace-nowrap ${n.qty ? 'font-semibold text-zinc-900' : 'text-zinc-400'}">${n.qty} шт.</td>
+          <td class="py-2.5 px-4 text-right num whitespace-nowrap">${n.retail ? fmt(n.retail) : '—'}</td></tr>`).join('')}</tbody></table></div>
+        <div class="md:hidden divide-y divide-zinc-100">${rows.map(n => `<button onclick="openNomCard('${n.id}')" class="w-full text-left px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-blue-50/40">
+          <div class="min-w-0 flex-1"><div class="text-[13px] font-semibold text-zinc-900 leading-snug">${escH(n.title)}</div><div class="text-[11px] text-zinc-500 font-mono">${escH(n.code)}${n.barcode ? ' • ' + escH(n.barcode) : ''}</div></div>
+          <div class="text-right shrink-0"><div class="text-xs font-semibold num ${n.qty ? 'text-zinc-900' : 'text-zinc-400'}">${n.qty} шт.</div><div class="text-[11px] text-zinc-500 num">${n.retail ? fmt(n.retail) : ''}</div></div></button>`).join('')}</div>
+        <div class="px-4 py-2 text-[11px] text-zinc-400 border-t border-zinc-100">Позиций: ${rows.length}</div>`;
+    }
+    function openNomCard(id) {
+      const n = id ? nomById(id) : null;
+      const u = n ? nomUsage(n.id) : { stock: [], lines: [], sales: [] };
+      const inStock = u.stock.filter(x => x.qty > 0 && !x.defect);
+      const qty = inStock.reduce((a, x) => a + x.qty, 0);
+      const used = u.stock.length || u.lines.length || u.sales.length;
+      const prices = [...new Set(inStock.map(x => x.retail))];
+      const moves = [
+        ...u.lines.filter(({ d }) => d.status === 'posted').map(({ d, l }) => ({ date: docDate(d), t: `${DOC_TYPES[d.type] || 'Документ'} ${d.num}`, q: '+' + lineUnits(l), sum: lineUnits(l) * (l.cost || 0), open: `openDocEditor('${d.id}')` })),
+        ...u.sales.map(({ s, i }) => ({ date: s.isoDate || '', t: `Продажа ${s.num || s.id}`, q: '−' + i.qty, sum: i.lineTotal || 0, open: `openSaleView('${s.id}')` }))
+      ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
+      const inp = 'w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white disabled:bg-zinc-50 disabled:text-zinc-500';
+      openGenModal(`
+        <div class="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-zinc-100 px-5 pt-4 pb-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0"><h3 class="text-base font-bold text-zinc-900 truncate">${n ? escH(n.name) : 'Номенклатура (создание)'}</h3><div class="text-[11px] text-zinc-500 font-mono mt-0.5">${n ? 'Код ' + escH(n.code) : 'Код присвоится при записи'}</div></div>
+            <button onclick="closeGenModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 shrink-0 cursor-pointer">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button onclick="saveNomCard('${n ? n.id : ''}', true)" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Записать и закрыть</button>
+            <button onclick="saveNomCard('${n ? n.id : ''}', false)" class="px-3.5 py-2 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Записать</button>
+            ${n && !used ? `<button onclick="deleteNom('${n.id}')" class="sm:ml-auto px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer">Удалить</button>` : ''}
+          </div>
+        </div>
+        <div class="p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-6 gap-3">
+            <div class="sm:col-span-4"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Наименование *</label><input id="nc-name" value="${escH(n ? n.name : '')}" class="${inp} font-semibold" /></div>
+            <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Вид</label><select id="nc-cat" ${used ? 'disabled' : ''} class="${inp}">${Object.entries(NOM_KINDS).map(([k, l]) => `<option value="${k}" ${(n ? n.cat : 'accessory') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+            <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Штрихкод</label><input id="nc-barcode" value="${escH(n ? n.barcode || '' : '')}" ${n && n.cat === 'iphone' ? 'disabled placeholder="у iPhone — IMEI"' : ''} class="${inp} font-mono" /></div>
+            <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Цена продажи</label><input id="nc-price" type="number" min="0" inputmode="numeric" value="${prices.length === 1 ? prices[0] : (n && n.retail) || ''}" placeholder="${prices.length > 1 ? 'разные: ' + prices.map(fmt).join(', ') : ''}" class="${inp} num" /></div>
+            <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Описание</label><input id="nc-meta" value="${escH(n ? n.meta || '' : '')}" class="${inp}" /></div>
+          </div>
+          ${n ? `
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[11px] text-zinc-500">Остаток</div><div class="text-base font-bold num">${qty} шт.</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[11px] text-zinc-500">Поступило</div><div class="text-base font-bold num">${u.lines.filter(({ d }) => d.status === 'posted').reduce((a, { l }) => a + lineUnits(l), 0)} шт.</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[11px] text-zinc-500">Продано</div><div class="text-base font-bold num">${u.sales.reduce((a, { i }) => a + i.qty - (i.returnedQty || 0), 0)} шт.</div></div>
+          </div>
+          ${inStock.length ? `<div><div class="text-[11px] font-bold uppercase tracking-wide text-zinc-500 mb-1.5">Остатки</div><div class="border border-zinc-200 rounded-xl divide-y divide-zinc-100 max-h-48 overflow-y-auto">${inStock.map(x => `<div class="px-3 py-2 flex justify-between gap-3 text-xs"><span class="font-mono text-zinc-700 truncate">${escH(x.imei)}${x.cond === 'used' ? ' <span class="font-sans text-amber-700">Б/У</span>' : ''}</span><span class="num whitespace-nowrap">${x.qty} шт. • ${fmt(x.retail)}</span></div>`).join('')}</div></div>` : ''}
+          ${moves.length ? `<div><div class="text-[11px] font-bold uppercase tracking-wide text-zinc-500 mb-1.5">Движения</div><div class="border border-zinc-200 rounded-xl divide-y divide-zinc-100 max-h-60 overflow-y-auto">${moves.map(m => `<button onclick="closeGenModal(); ${m.open}" class="w-full text-left px-3 py-2 flex justify-between gap-3 text-xs hover:bg-blue-50/40 cursor-pointer"><span><span class="text-zinc-500 num">${isoToRu(m.date)}</span> • ${escH(m.t)}</span><span class="num whitespace-nowrap font-semibold ${m.q[0] === '+' ? 'text-emerald-700' : 'text-zinc-700'}">${m.q} шт.</span></button>`).join('')}</div></div>` : ''}` : ''}
+        </div>`, true);
+    }
+    function saveNomCard(id, close) {
+      const name = $('nc-name').value.replace(/\s+/g, ' ').trim();
+      if (name.length < 2) return notify('Укажите наименование', true);
+      const cat = $('nc-cat').value, barcode = ($('nc-barcode').value || '').trim(), meta = $('nc-meta').value.trim();
+      const priceRaw = $('nc-price').value; const price = priceRaw === '' ? null : Math.max(0, Math.round(Number(priceRaw) || 0));
+      let n = id ? nomById(id) : null;
+      const dup = nomByName(cat, name);
+      if (!n) {
+        if (dup) return notify(`Уже есть: ${dup.code} «${dup.name}»`, true);
+        db.seq.nom = (db.seq.nom || 0) + 1;
+        n = { id: uid('nom'), code: nomCode(db.seq.nom), name, cat, barcode: cat === 'iphone' ? '' : barcode, meta, retail: price || 0, createdAt: nowStr(), ts: Date.now() };
+        db.nomenclature.push(n);
+        logEvent('stock', `Создана номенклатура ${n.code}`, name);
+      } else {
+        if (name !== n.name) {
+          if (dup && dup.id !== n.id) {
+            if (!confirm(`«${dup.name}» уже есть (код ${dup.code}). Объединить эти товары в один?`)) return;
+            mergeNomenclature(n.id, dup.id);
+            persist(); closeGenModal(); renderNomenclature(); return notify(`Объединено в ${dup.code}`);
+          }
+          const e = renameNomenclature(n.id, name); if (e) return notify(e, true);
+        }
+        if (n.cat !== 'iphone' && barcode !== (n.barcode || '')) {
+          n.barcode = barcode;
+          db.stock.forEach(x => { if (x.nomId === n.id) x.imei = barcode || '—'; });
+        }
+        n.meta = meta;
+        if (price != null && price > 0) {
+          n.retail = price;
+          const changed = db.stock.filter(x => x.nomId === n.id && x.qty > 0 && x.retail !== price);
+          if (changed.length && confirm(`Установить цену ${fmt(price)} для товаров в наличии (${changed.reduce((a, x) => a + x.qty, 0)} шт.)?`)) {
+            changed.forEach(x => x.retail = price);
+            logEvent('stock', `Установка цены ${n.code}`, `«${n.name}»: ${fmt(price)}`);
+          }
+        }
+      }
+      persist();
+      notify('Записано');
+      if (currentSection === 'nomenclature') renderNomenclature();
+      if (close) closeGenModal(); else openNomCard(n.id);
+    }
+    function deleteNom(id) {
+      const n = nomById(id);
+      if (!n || !confirm(`Удалить «${n.name}» из справочника?`)) return;
+      db.nomenclature = db.nomenclature.filter(x => x.id !== id);
+      logEvent('stock', `Удалена номенклатура ${n.code}`, n.name);
+      persist(); closeGenModal(); renderNomenclature();
+    }
+
+    // ======== ОТЧЁТЫ О РОЗНИЧНЫХ ПРОДАЖАХ (один документ на день, формируется из чеков) ========
+    let histTab = 'sales';
+    function switchHistTab(t) {
+      histTab = t;
+      ['sales', 'rr'].forEach(k => {
+        $('hist-' + k).classList.toggle('hidden', k !== t);
+        $('htab-' + k).className = `px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${k === t ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
+      });
+      if (t === 'sales') renderSalesHistory();
+      else { if (!$('rr-from').value) { $('rr-from').value = monthStartIso(); $('rr-to').value = todayIso(); } renderRetailReports(); }
+    }
+    function rrNumber(iso) {
+      const days = [...new Set(db.sales.map(s => s.isoDate).filter(Boolean))].sort();
+      return '0000-' + String(days.indexOf(iso) + 1).padStart(6, '0');
+    }
+    function retailReport(iso) {
+      const mine = s => isAdmin() || s.sellerId === sessionUser.id;
+      const sales = db.sales.filter(s => s.isoDate === iso && mine(s)).sort((a, b) => parseDt(a.date) - parseDt(b.date));
+      const saleIds = new Set(db.sales.filter(mine).map(s => s.id));
+      const rets = (db.returns || []).filter(r => r.isoDate === iso && saleIds.has(r.saleId));
+      const sum = f => sales.reduce((a, s) => a + (f(s) || 0), 0);
+      const sellers = [...new Set(sales.map(s => s.sellerName))];
+      return { iso, num: rrNumber(iso), sales, rets, revenue: sum(s => s.totalPaid), refunds: rets.reduce((a, r) => a + (r.refundAmount || 0), 0),
+        cash: sum(s => s.cashPaid), bank: sum(s => s.bankWithFee), credit: sum(s => s.tradeInCredit), sellers, last: sales.length ? sales[sales.length - 1].date : isoToRu(iso) };
+    }
+    function rrCharacteristic(it) {
+      if (it.cat !== 'iphone') return '';
+      const st = db.stock.find(x => x.id === it.stockId);
+      const sim = ((st && st.meta) || '').split(' • ').find(x => /sim/i.test(x));
+      return [sim, it.cond === 'used' ? 'Б/У' : ''].filter(Boolean).join(', ');
+    }
+    function renderRetailReports() {
+      const from = $('rr-from').value || '2000-01-01', to = $('rr-to').value || '2999-12-31';
+      const q = ($('rr-q').value || '').toLowerCase().trim();
+      const days = [...new Set(db.sales.filter(s => isAdmin() || s.sellerId === sessionUser.id).map(s => s.isoDate).filter(d => d && d >= from && d <= to))].sort().reverse();
+      const list = days.map(retailReport).filter(r => !q || [r.num, isoToRu(r.iso), ...r.sales.flatMap(s => s.items.map(i => i.title))].join(' ').toLowerCase().includes(q));
+      const brand = db.storefrontCfg.brandName || 'Магазин';
+      if (!list.length) { $('rr-list').innerHTML = '<div class="p-10 text-center text-xs text-zinc-400">За период продаж нет</div>'; return; }
+      const tot = list.reduce((a, r) => { a.rev += r.revenue; a.ref += r.refunds; a.n += r.sales.length; return a; }, { rev: 0, ref: 0, n: 0 });
+      const ok = '<span class="inline-flex w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 items-center justify-center text-[11px] font-bold">✓</span>';
+      $('rr-list').innerHTML = `<div class="hidden md:block overflow-x-auto"><table class="w-full text-xs">
+        <thead><tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide text-zinc-500 text-left">
+          <th class="py-2.5 pl-4 w-8"></th><th class="py-2.5 px-3 font-semibold">Дата</th><th class="py-2.5 px-3 font-semibold">Номер</th><th class="py-2.5 px-3 font-semibold">Магазин</th><th class="py-2.5 px-3 font-semibold">Касса</th><th class="py-2.5 px-3 font-semibold text-right">Чеков</th><th class="py-2.5 px-3 font-semibold text-right">Сумма выручки</th><th class="py-2.5 px-4 font-semibold text-right">Возвраты</th>
+        </tr></thead>
+        <tbody class="divide-y divide-zinc-100">${list.map(r => `<tr onclick="openRetailReport('${r.iso}')" class="cursor-pointer hover:bg-blue-50/50">
+          <td class="py-2.5 pl-4">${ok}</td><td class="py-2.5 px-3 num whitespace-nowrap">${isoToRu(r.iso)}</td><td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">${r.num}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">${escH(brand)}</td><td class="py-2.5 px-3 max-w-[220px] truncate text-zinc-600">${escH(r.sellers.join(', '))}</td>
+          <td class="py-2.5 px-3 text-right num">${r.sales.length}</td><td class="py-2.5 px-3 text-right font-bold num whitespace-nowrap">${fmt(r.revenue)}</td><td class="py-2.5 px-4 text-right num whitespace-nowrap ${r.refunds ? 'text-rose-600' : 'text-zinc-400'}">${fmt(r.refunds)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr class="bg-zinc-50 border-t border-zinc-200 font-semibold"><td colspan="5" class="py-2.5 px-3 text-right text-[11px] uppercase text-zinc-500">Итого</td><td class="py-2.5 px-3 text-right num">${tot.n}</td><td class="py-2.5 px-3 text-right num whitespace-nowrap">${fmt(tot.rev)}</td><td class="py-2.5 px-4 text-right num whitespace-nowrap">${fmt(tot.ref)}</td></tr></tfoot></table></div>
+        <div class="md:hidden divide-y divide-zinc-100">${list.map(r => `<button onclick="openRetailReport('${r.iso}')" class="w-full text-left px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-blue-50/40">
+          <div class="min-w-0 flex-1"><div class="font-mono text-[13px] font-semibold text-zinc-900">${r.num}</div><div class="text-[11px] text-zinc-500">${isoToRu(r.iso)} • ${r.sales.length} ${plural(r.sales.length, 'чек', 'чека', 'чеков')}${r.refunds ? ' • возвраты ' + fmt(r.refunds) : ''}</div></div>
+          <div class="text-sm font-bold num whitespace-nowrap">${fmt(r.revenue)}</div></button>`).join('')}</div>`;
+    }
+    let rrTab = 'goods';
+    function rrGoodsRows(r) {
+      const map = new Map();
+      r.sales.forEach(s => { const pl = salePaidLines(s); s.items.forEach((it, i) => {
+        const price = it.isGift ? 0 : Math.round((it.lineTotal || 0) / (it.qty || 1));
+        const ch = rrCharacteristic(it);
+        const k = (it.nomId || it.title) + '|' + ch + '|' + price;
+        const row = map.get(k) || { title: it.title, code: (nomById(it.nomId) || {}).code || '', ch, price, qty: 0, sum: 0 };
+        row.qty += it.qty; row.sum += pl[i]; map.set(k, row);
+      }); });
+      return [...map.values()];
+    }
+    function rrBanks(r) {
+      const banks = {};
+      r.sales.filter(s => s.bankWithFee).forEach(s => { const m = /(Kaspi|Halyk|Home Credit)[^)+]*/.exec(s.payLabel || ''); const k = m ? m[0].trim() : 'Банк'; banks[k] = banks[k] || { n: 0, sum: 0 }; banks[k].n++; banks[k].sum += s.bankWithFee; });
+      return banks;
+    }
+    function openRetailReport(iso, tab) {
+      rrTab = tab || 'goods';
+      const r = retailReport(iso), goods = rrGoodsRows(r), banks = rrBanks(r);
+      const brand = db.storefrontCfg.brandName || 'Магазин';
+      const inp = 'w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg bg-zinc-50 text-zinc-700';
+      const th = 'py-2 px-3 text-[10px] uppercase tracking-wide font-semibold text-zinc-500';
+      const td = 'py-2 px-3';
+      const empty = t => `<div class="p-6 text-center text-xs text-zinc-400">${t}</div>`;
+      const table = (head, rows, foot) => `<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="bg-zinc-50 border-b border-zinc-200 text-left">${head}</tr></thead><tbody class="divide-y divide-zinc-100">${rows}</tbody>${foot ? `<tfoot><tr class="bg-zinc-50 border-t border-zinc-200">${foot}</tr></tfoot>` : ''}</table></div>`;
+      const tabs = [['goods', `Товары (${goods.length})`], ['returns', `Возвраты (${r.rets.length})`], ['cash', 'Оплата наличными'], ['bank', 'Оплата через банк'], ['ti', 'Trade-in'], ['checks', `Чеки (${r.sales.length})`]];
+      let body = '';
+      if (rrTab === 'goods') body = table(`<th class="${th} w-8">N</th><th class="${th}">Номенклатура</th><th class="${th}">Характеристика</th><th class="${th} text-right">Количество</th><th class="${th}">Ед.</th><th class="${th} text-right">Цена</th><th class="${th} text-right">Сумма</th>`,
+        goods.map((g, i) => `<tr><td class="${td} text-zinc-400">${i + 1}</td><td class="${td} font-semibold text-zinc-900">${escH(g.title)}${g.code ? `<div class="text-[10px] font-mono font-normal text-zinc-400">${escH(g.code)}</div>` : ''}</td><td class="${td} text-zinc-600">${escH(g.ch)}</td><td class="${td} text-right num">${g.qty.toLocaleString('ru-RU', { minimumFractionDigits: 3 })}</td><td class="${td} text-zinc-500">шт</td><td class="${td} text-right num whitespace-nowrap">${fmt(g.price)}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(g.sum)}</td></tr>`).join(''),
+        `<td colspan="6" class="${td} text-right font-semibold">Итого:</td><td class="${td} text-right font-bold num whitespace-nowrap">${fmt(r.revenue)}</td>`);
+      if (rrTab === 'returns') body = r.rets.length ? table(`<th class="${th}">Номер</th><th class="${th}">Чек</th><th class="${th}">Товары</th><th class="${th}">Причина</th><th class="${th} text-right">Сумма</th>`,
+        r.rets.map(x => `<tr><td class="${td} font-mono">${escH(x.num || '')}</td><td class="${td} font-mono">${escH(x.saleNum || '')}</td><td class="${td}">${escH(x.itemsSummary)}</td><td class="${td} text-zinc-600">${escH(x.reason)}</td><td class="${td} text-right font-semibold text-rose-700 num whitespace-nowrap">${fmt(x.refundAmount)}</td></tr>`).join('')) : empty('Возвратов нет');
+      if (rrTab === 'cash') { const cs = r.sales.filter(s => s.cashPaid); body = cs.length ? table(`<th class="${th}">Время</th><th class="${th}">Чек</th><th class="${th}">Клиент</th><th class="${th} text-right">Сумма</th>`,
+        cs.map(s => `<tr><td class="${td} num">${escH((s.date || '').split(' ')[1] || '')}</td><td class="${td} font-mono">${escH(s.num || s.id)}</td><td class="${td}">${escH(s.clientName)}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(s.cashPaid)}</td></tr>`).join(''),
+        `<td colspan="3" class="${td} text-right font-semibold">Итого наличными:</td><td class="${td} text-right font-bold num whitespace-nowrap">${fmt(r.cash)}</td>`) : empty('Оплат наличными нет'); }
+      if (rrTab === 'bank') body = Object.keys(banks).length ? table(`<th class="${th}">Банк и срок</th><th class="${th} text-right">Чеков</th><th class="${th} text-right">Сумма</th>`,
+        Object.entries(banks).map(([k, v]) => `<tr><td class="${td} font-semibold">${escH(k)}</td><td class="${td} text-right num">${v.n}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(v.sum)}</td></tr>`).join(''),
+        `<td colspan="2" class="${td} text-right font-semibold">Итого через банк:</td><td class="${td} text-right font-bold num whitespace-nowrap">${fmt(r.bank)}</td>`) : empty('Оплат через банк нет');
+      if (rrTab === 'ti') { const ts = r.sales.filter(s => s.tradeInCredit); body = ts.length ? table(`<th class="${th}">Чек</th><th class="${th}">Принятое устройство</th><th class="${th} text-right">Зачёт</th>`,
+        ts.map(s => { const d = db.docs.find(x => x.id === s.tradeInDocId); return `<tr><td class="${td} font-mono">${escH(s.num || s.id)}</td><td class="${td}">${escH(d ? tradeInTitle(d) : '')}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(s.tradeInCredit)}</td></tr>`; }).join('')) : empty('Зачётов trade-in нет'); }
+      if (rrTab === 'checks') body = salesTableHtml(r.sales.slice().reverse(), { timeOnly: true, compact: true });
+      openGenModal(`
+        <div class="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-zinc-100 px-5 pt-4 pb-3">
+          <div class="flex items-start justify-between gap-3">
+            <h3 class="text-base font-bold text-zinc-900">Отчёт о розничных продажах ${r.num} от ${escH(r.last)}</h3>
+            <button onclick="closeGenModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 shrink-0 cursor-pointer">✕</button>
+          </div>
+          <div class="flex gap-2 mt-3"><button onclick="printRetailReport('${iso}')" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Печать</button></div>
+        </div>
+        <div class="p-5 space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Номер</label><input disabled value="${r.num}" class="${inp} font-mono" /></div>
+            <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">от</label><input disabled value="${escH(r.last)}" class="${inp}" /></div>
+            <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Магазин</label><input disabled value="${escH(brand)}" class="${inp}" /></div>
+            <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">Касса</label><input disabled value="${escH(r.sellers.join(', '))}" class="${inp}" /></div>
+          </div>
+          <div class="flex gap-1 border-b border-zinc-200 overflow-x-auto no-scrollbar">${tabs.map(([k, l]) => `<button onclick="openRetailReport('${iso}', '${k}')" class="px-3 py-2 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${rrTab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}">${l}</button>`).join('')}</div>
+          <div class="border border-zinc-200 rounded-xl overflow-hidden">${body}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-zinc-500">Сумма</div><div class="text-sm font-bold num">${fmt(r.revenue)}</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-zinc-500">НДС</div><div class="text-sm font-bold">Без НДС</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-zinc-500">Возврат</div><div class="text-sm font-bold num ${r.refunds ? 'text-rose-700' : ''}">${fmt(r.refunds)}</div></div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-zinc-500">Итого за день</div><div class="text-sm font-bold num">${fmt(r.revenue - r.refunds)}</div></div>
+          </div>
+        </div>`, 'xl');
+    }
+    function printRetailReport(iso) {
+      const r = retailReport(iso), goods = rrGoodsRows(r), brand = db.storefrontCfg.brandName || '';
+      const c = 'border:1px solid #000;padding:4px';
+      $('doc-print-sheet').innerHTML = `
+        <div style="font-size:16px;font-weight:800;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">Отчёт о розничных продажах № ${r.num} от ${escH(r.last)}</div>
+        <div style="font-size:11px;margin-bottom:8px">Магазин: <b>${escH(brand)}</b> • Касса: ${escH(r.sellers.join(', '))}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px"><thead><tr style="background:#eee"><th style="${c}">N</th><th style="${c};text-align:left">Номенклатура</th><th style="${c};text-align:left">Характеристика</th><th style="${c}">Кол-во</th><th style="${c}">Ед.</th><th style="${c};text-align:right">Цена</th><th style="${c};text-align:right">Сумма</th></tr></thead>
+        <tbody>${goods.map((g, i) => `<tr><td style="${c};text-align:center">${i + 1}</td><td style="${c}">${escH(g.title)}</td><td style="${c}">${escH(g.ch)}</td><td style="${c};text-align:center">${g.qty}</td><td style="${c};text-align:center">шт</td><td style="${c};text-align:right">${fmt(g.price)}</td><td style="${c};text-align:right">${fmt(g.sum)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td colspan="6" style="${c};text-align:right;font-weight:700">Итого:</td><td style="${c};text-align:right;font-weight:800">${fmt(r.revenue)}</td></tr></tfoot></table>
+        <div style="margin-top:8px;font-size:11px">Наличными: <b>${fmt(r.cash)}</b> • Через банк: <b>${fmt(r.bank)}</b>${r.credit ? ` • Trade-in: <b>${fmt(r.credit)}</b>` : ''} • Возвраты: <b>${fmt(r.refunds)}</b> • Без НДС</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;font-size:11px"><div>Кассир:<div style="border-bottom:1px solid #000;height:24px"></div></div><div>Руководитель:<div style="border-bottom:1px solid #000;height:24px"></div></div></div>`;
+      closeGenModal();
+      if (labelPrintCleanup) labelPrintCleanup();
+      const m = $('doc-print-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
     // ======== ЖУРНАЛ ЧЕКОВ И КАРТОЧКА ЧЕКА ========
     function payShort(s) {
       const parts = [];
@@ -7100,7 +7473,7 @@
     function stockMatches(q) {
       const cf = { all: () => true, new: x => x.cat === 'iphone' && x.cond === 'new', used: x => x.cat === 'iphone' && x.cond === 'used', accessory: x => x.cat === 'accessory', other: x => x.cat === 'other' }[stockCatFilter] || (() => true);
       return db.stock.filter(x => x.qty > 0 && cf(x) && (!q ||
-        [x.title, x.meta, x.imei, x.imei2, x.serial, x.sku, x.addedAt, x.addedBy, x.docNum].join(' ').toLowerCase().includes(q)));
+        [x.title, x.meta, x.imei, x.imei2, x.serial, x.sku, x.addedAt, x.addedBy, x.docNum, (nomById(x.nomId) || {}).code].join(' ').toLowerCase().includes(q)));
     }
     function parseDt(s) {
       const m = /(\d{2})\.(\d{2})\.(\d{4})[ ,]+(\d{2}):(\d{2})/.exec(s || '');
