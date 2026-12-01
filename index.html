@@ -1745,7 +1745,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261201202542';
+    const BUILD_ID = '20261201204414';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -3531,11 +3531,19 @@
           const list = banks.filter(b => monthsOf(b.label)).map(b => `• ${b.label} — +${b.markup}% к цене`).join('\n');
           return { html: P(`Оформляем рассрочку в магазине:\n${list || '• Kaspi, Halyk, Home Credit'}\n\nНапишите модель — посчитаю платёж в месяц. Например: «17 Pro 256 в рассрочку на 24 месяца».`), chips: ['17 Pro в рассрочку', '16 на 12 месяцев', 'Платёж до 30 000 в месяц'] };
         }
+        const tv = Object.values(target.vars || {}).filter(v => v.sim);
+        if (tv.length > 1 && !f.sim) {
+          cctx.f = { ...f }; cctx.lastGroups = [target];
+          const ask = v => `${target.title} ${v.sim} в рассрочку${f.months ? ' на ' + f.months + ' месяцев' : ''}`;
+          html = P(`${target.title} есть в ${tv.length} вариантах. Какой посчитать?`) +
+            `<div class="mt-2 space-y-1.5">${tv.map(v => `<button onclick="sendQuickAiQuestion(decodeURIComponent('${encodeURIComponent(ask(v))}'))" class="w-full flex justify-between gap-2 px-3 py-2 rounded-xl sf-chip text-[12px] cursor-pointer text-left"><span class="font-semibold">${escH(v.sim)}</span><span class="num whitespace-nowrap">${v.qty} шт. • ${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></button>`).join('')}</div>`;
+          return { html, chips: tv.map(v => `${v.sim} в рассрочку`) };
+        }
         const plans = cInstallment(target.min, f.months);
         if (!plans.length) return { html: P(`На ${f.months} мес. рассрочки нет. Доступные сроки: ${[...new Set(banks.map(b => monthsOf(b.label)).filter(Boolean))].sort((a, b) => a - b).join(', ')} мес.`), chips: [`${target.title} на 12 месяцев`] };
         cctx.f = { ...f }; cctx.lastGroups = [target];
-        html = P(`${target.title} — ${fmt(target.min)} при оплате сразу.\nРассрочка:`) +
-          `<div class="mt-2 rounded-xl border border-white/10 overflow-hidden">${plans.map(p => `<div class="flex justify-between gap-2 px-3 py-1.5 text-[12px] border-b border-white/5 last:border-0"><span class="text-blue-100">${escH(p.label)}</span><span class="text-white font-semibold num whitespace-nowrap">${fmt(p.monthly)}/мес <span class="text-blue-200/60 font-normal">• всего ${fmt(p.total)}</span></span></div>`).join('')}</div>` +
+        html = P(`${target.title}${tv.length === 1 ? ' (' + tv[0].sim + ')' : ''} — ${fmt(target.min)} при оплате сразу.\nРассрочка:`) +
+          `<div class="mt-2 rounded-xl border border-white/10 overflow-hidden">${plans.map(p => `<div class="flex justify-between gap-2 px-3 py-1.5 text-[12px] border-b border-white/5 last:border-0"><span class="text-blue-100 whitespace-nowrap">${escH(p.label.replace(/\s*—\s*/, ' · '))}</span><span class="text-white font-semibold num whitespace-nowrap">${fmt(p.monthly)}/мес <span class="text-blue-200/60 font-normal">• всего ${fmt(p.total)}</span></span></div>`).join('')}</div>` +
           P('\nОформление в магазине по удостоверению личности, решение банка — за несколько минут.');
         return { html, chips: ['Адрес и график', 'Способы оплаты', 'Что в наличии?'] };
       }
