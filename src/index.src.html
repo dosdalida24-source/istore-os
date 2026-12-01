@@ -1856,6 +1856,7 @@
         }
       });
       d.photosMigrated = true;
+      mergeDuplicateStock(d);
       if (!d.intakeModels.length) d.intakeModels = base.intakeModels;
       d.intakeGroupLabels = Object.assign({}, base.intakeGroupLabels, d.intakeGroupLabels || {});
       d.modelProfiles = d.modelProfiles || base.modelProfiles;
@@ -1931,6 +1932,42 @@
       return d;
     }
     function isAdmin() { return !!sessionUser && sessionUser.role === 'admin'; }
+    // ---------- Номенклатура: один товар = одна позиция, без учёта регистра и лишних пробелов ----------
+    function normTitle(t) { return String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
+    function codeOf(x) { const c = String((x && (x.imei ?? x.barcode)) || '').trim(); return c === '—' ? '' : c; }
+    function sameProduct(a, b) {
+      if (normTitle(a.title) !== normTitle(b.title)) return false;
+      const ca = codeOf(a), cb = codeOf(b);
+      return !ca || !cb || ca === cb;
+    }
+    // Ищем товар без IMEI (аксессуар/устройство) по названию и штрихкоду — даже если сейчас 0 шт.
+    function findSameProduct(cat, title, barcode, stockList) {
+      const list = (stockList || db.stock).filter(x => x.cat !== 'iphone' && (!cat || x.cat === cat) && !x.defect && sameProduct(x, { title, imei: barcode || '' }));
+      return list.sort((a, b) => (b.qty > 0) - (a.qty > 0) || (b.ts || 0) - (a.ts || 0))[0] || null;
+    }
+    // Склейка уже созданных дублей («Адаптер» и «адаптер» → одна позиция), ссылки в документах и чеках переносятся
+    function mergeDuplicateStock(d) {
+      const keep = [], moved = {};
+      (d.stock || []).forEach(x => { if (x.title) x.title = String(x.title).replace(/\s+/g, ' ').trim(); });
+      (d.stock || []).forEach(x => {
+        if (x.cat === 'iphone' || x.defect) { keep.push(x); return; }
+        const t = keep.find(y => y.cat === x.cat && y.cat !== 'iphone' && !y.defect && sameProduct(y, x));
+        if (!t) { keep.push(x); return; }
+        const q = (t.qty || 0) + (x.qty || 0);
+        if (q > 0) t.cost = Math.round(((t.qty || 0) * (t.cost || 0) + (x.qty || 0) * (x.cost || 0)) / q);
+        if ((x.ts || 0) > (t.ts || 0)) { t.retail = x.retail; t.ts = x.ts; }
+        if (!codeOf(t) && codeOf(x)) t.imei = x.imei;
+        if (!t.photo && x.photo) t.photo = x.photo;
+        t.qty = q;
+        moved[x.id] = t.id;
+      });
+      if (!Object.keys(moved).length) return;
+      d.stock = keep;
+      const fix = id => moved[id] || id;
+      (d.docs || []).forEach(doc => (doc.lines || []).forEach(l => { if (l.stockId) l.stockId = fix(l.stockId); if (l.mergedInto) l.mergedInto = fix(l.mergedInto); }));
+      (d.sales || []).forEach(s => (s.items || []).forEach(i => { if (i.stockId) i.stockId = fix(i.stockId); }));
+    }
+
     // Фото модели: одно на «модель + модификация + цвет» без учёта памяти.
     // iPhone 18 Pro 256GB Burgundy и 1TB Burgundy → одно фото; Pro Max — отдельное.
     function photoKey(it) {
@@ -3434,9 +3471,31 @@
     }
 
     /* ---------- Аксессуары: поиск по штрихкоду и названию ---------- */
+    // Всё, что когда-либо было на складе или в накладных: одно название на товар
+    function nomenclature(catFilter) {
+      const map = new Map();
+      const add = (x, fromDoc) => {
+        if (!x || !x.title || (catFilter && x.cat !== catFilter)) return;
+        const k = (x.cat === 'iphone' ? 'i|' : 'a|') + normTitle(x.title);
+        const cur = map.get(k);
+        const qty = fromDoc ? 0 : (x.qty || 0);
+        if (!cur) map.set(k, { title: x.title, cat: x.cat, meta: x.meta || '', barcode: codeOf(x), cost: x.cost || 0, retail: x.retail || 0, qty, ts: x.ts || 0, cond: x.cond });
+        else { cur.qty += qty; if (!cur.barcode && codeOf(x)) cur.barcode = codeOf(x); if ((x.ts || 0) > cur.ts) { cur.cost = x.cost || cur.cost; cur.retail = x.retail || cur.retail; cur.ts = x.ts || cur.ts; } }
+      };
+      db.stock.forEach(x => add(x, false));
+      db.docs.forEach(d => (d.lines || []).forEach(l => add({ ...l, imei: l.barcode }, true)));
+      return [...map.values()].sort((a, b) => (b.qty > 0) - (a.qty > 0) || a.title.localeCompare(b.title, 'ru'));
+    }
+    function nomOptions(catFilter) {
+      return nomenclature(catFilter).slice(0, 400).map(n => `<option value="${escH(n.title)}" label="${escH((n.qty > 0 ? 'в наличии ' + n.qty + ' шт.' : 'нет в наличии') + ' • ' + fmt(n.retail))}"></option>`).join('');
+    }
+    function findNom(title, wantIphone) {
+      const k = normTitle(title);
+      if (!k) return null;
+      return nomenclature().find(n => normTitle(n.title) === k && (wantIphone == null || (n.cat === 'iphone') === wantIphone)) || null;
+    }
     function fillTitleSuggest() {
-      const titles = [...new Set(db.stock.filter(x => x.cat === intakeCat).map(x => x.title))].slice(0, 200);
-      $('intake-title-suggest').innerHTML = titles.map(t => `<option value="${escH(t)}"></option>`).join('');
+      $('intake-title-suggest').innerHTML = nomOptions(intakeCat);
     }
     function autofillFromStock(item) {
       if (!item) return;
@@ -3449,7 +3508,8 @@
     }
     function onSimpleTitleInput() {
       const t = $('intake-simple-title').value.trim();
-      const hit = t && db.stock.find(x => x.cat === intakeCat && x.title === t);
+      const n = t && findNom(t, false);
+      const hit = n && (findSameProduct(intakeCat, n.title, n.barcode) || { title: n.title, imei: n.barcode, cost: n.cost, retail: n.retail, allowGift: true });
       if (hit) autofillFromStock(hit);
       showLastPriceHint();
       updateIntakePreviewCard();
@@ -3629,6 +3689,7 @@
       }
       const o = buildCurrentLine();
       if (o.cat !== 'iphone' && !o.title) { $('intake-simple-title').focus(); return notify('Введите название товара', true); }
+      if (o.cat !== 'iphone') { const n = findNom(o.title, false); if (n) { o.title = n.title; if (!o.barcode && n.barcode) o.barcode = n.barcode; } }
       if (o.retail <= 0) { $('intake-retail').focus(); return notify('Укажите цену продажи', true); }
       if (o.cost > 0 && o.retail < o.cost && !confirm(`Цена продажи (${fmt(o.retail)}) ниже закупа (${fmt(o.cost)}). Продолжить?`)) return;
       if (o.cost <= 0 && !confirm('Закупочная цена не указана (0 ₸). Прибыль по этому товару будет считаться неверно. Продолжить?')) return;
@@ -3798,8 +3859,10 @@
     // Проведение строки аксессуара/устройства без IMEI: добавляет к существующей позиции (средняя себестоимость) или создаёт новую
     function postAccLine(l, d) {
       const code = l.barcode || '';
-      const ex = db.stock.find(x => x.cat === l.cat && x.title === l.title && (x.imei || '—') === (code || '—') && x.qty > 0 && !x.defect);
+      const ex = findSameProduct(l.cat, l.title, code);
       if (ex) {
+        l.title = ex.title; // название как в базе
+        if (!codeOf(ex) && code) ex.imei = code;
         l.mergedInto = ex.id;
         l.prevCost = ex.cost; l.prevRetail = ex.retail; l.prevQty = ex.qty;
         const totalQty = ex.qty + l.qty;
@@ -4390,7 +4453,7 @@
             <span class="text-[11px] font-bold text-zinc-400">${i + 1}</span>
             <span class="sm:hidden flex items-center gap-2">${r.sold ? '<span class="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-600 text-[10px] font-semibold">продан</span>' : ''}${!lock ? `<button onclick="docEdDelRow(${i})" class="text-rose-600 text-xs font-semibold cursor-pointer">Удалить</button>` : ''}</span>
           </div>
-          <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">Номенклатура</div><input ${lock ? 'disabled' : ''} value="${escH(r.title)}" oninput="docEdRow(${i},'title',this.value)" class="${cell} font-semibold text-zinc-900" /></div>
+          <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">Номенклатура</div><input ${lock ? 'disabled' : ''} value="${escH(r.title)}" list="${r.kind === 'unit' ? 'nom-suggest-i' : 'nom-suggest-a'}" autocomplete="off" oninput="docEdRow(${i},'title',this.value)" onchange="docEdPickTitle(${i}, this.value)" placeholder="Начните вводить — подскажу" class="${cell} font-semibold text-zinc-900" /></div>
           <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">Характеристика</div><input ${lock ? 'disabled' : ''} value="${escH(r.meta)}" oninput="docEdRow(${i},'meta',this.value)" class="${cell}" /></div>
           <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">${r.kind === 'unit' ? 'IMEI' : 'Штрихкод'}</div>${r.kind === 'unit'
             ? `<input ${lock ? 'disabled' : ''} value="${escH(r.imei)}" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,15); docEdRow(${i},'imei',this.value)" class="${cell} font-mono ${r.imei.length === 15 && !luhnOk(r.imei) ? 'text-amber-700' : ''}" />`
@@ -4444,6 +4507,8 @@
             ${[['goods', `Товары (${docEd.rows.length})`], ['pay', 'Оплата'], ['info', 'Дополнительно']].map(([k, l]) => `<button onclick="docEd.tab='${k}'; renderDocEditor()" class="px-3.5 py-2 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${docEd.tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}">${l}</button>`).join('')}
           </div>
 
+          <datalist id="nom-suggest-a">${nomOptions().replace(/<option value="([^"]*)" label="([^"]*)"><\/option>/g, (m, v, l) => m)}</datalist>
+          <datalist id="nom-suggest-i">${nomenclature('iphone').slice(0, 300).map(n => `<option value="${escH(n.title)}" label="${escH(fmt(n.retail))}"></option>`).join('')}</datalist>
           ${docEd.tab === 'goods' ? `
             ${!ro ? `<div class="flex flex-wrap gap-2">
               <button onclick="docEdAddRow('unit')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer">+ Телефон (IMEI)</button>
@@ -4498,6 +4563,21 @@
       r[field] = val;
       docEd.dirty = true;
       if (['qty', 'cost', 'retail'].includes(field)) renderDocEditor();
+    }
+    // Выбрали существующий товар — подставляем название как в базе, штрихкод, закуп и цену
+    function docEdPickTitle(i, val) {
+      const r = docEd.rows[i];
+      if (!r || r.sold) return;
+      const n = findNom(val, r.kind === 'unit');
+      if (!n) return;
+      r.title = n.title;
+      if (n.meta && (!r.meta || r.meta === 'Аксессуар' || r.meta === 'Новый')) r.meta = n.meta;
+      if (r.kind === 'qty') { r.cat = n.cat; r.cond = n.cond || r.cond; if (!r.barcode && n.barcode) r.barcode = n.barcode; }
+      if (!r.cost && n.cost) r.cost = n.cost;
+      if (!r.retail && n.retail) r.retail = n.retail;
+      docEd.dirty = true;
+      renderDocEditor();
+      notify(`Найдено в базе: ${n.title}${n.qty > 0 ? ` (в наличии ${n.qty} шт.)` : ''}`);
     }
     function docEdAddRow(kind) {
       const last = [...docEd.rows].reverse().find(r => r.kind === kind);
@@ -6899,7 +6979,7 @@
       document.getElementById('stock-thead').innerHTML = `<tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase text-zinc-500">
         <th class="py-2.5 px-3.5">Модель</th><th class="py-2.5 px-3.5">Остаток</th><th class="py-2.5 px-3.5">Цена</th><th class="py-2.5 px-3.5">Последняя приёмка</th></tr>`;
       const groups = {};
-      stockMatches(q).forEach(x => (groups[x.title] = groups[x.title] || []).push(x));
+      stockMatches(q).forEach(x => { const k = x.cat === 'iphone' ? x.title : (groups[x.title] ? x.title : (Object.keys(groups).find(g => normTitle(g) === normTitle(x.title)) || x.title)); (groups[k] = groups[k] || []).push(x); });
       const rows = Object.keys(groups).sort().map(title => {
         const units = groups[title];
         const total = units.reduce((s, x) => s + x.qty, 0);
