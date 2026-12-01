@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#071024" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -198,18 +198,35 @@
     .bar-col:hover rect.bar { opacity: .8; }
     .chart-tip { pointer-events: none; transition: opacity .12s; }
 
-    /* ---------- Телефон: читаемые размеры, без авто-зума iPhone ---------- */
+    /* ---------- Телефон: компактно, пропорции как на компьютере ---------- */
     @media (max-width: 639px) {
-      body { font-size: 15px; }
-      input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
-      .text-\[10px\] { font-size: 11.5px !important; }
-      .text-\[11px\] { font-size: 12.5px !important; }
-      .text-xs { font-size: 13px !important; line-height: 1.45 !important; }
-      .card { border-radius: 16px; }
+      body { font-size: 14px; }
+      input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 14px !important; }
+      #main-content input:not([type=checkbox]):not([type=radio]), #main-content select { padding-top: .45rem !important; padding-bottom: .45rem !important; }
+      .text-xs { font-size: 12.5px !important; line-height: 1.4 !important; }
+      .text-\[11px\] { font-size: 11.5px !important; }
+      .text-\[10px\] { font-size: 10.5px !important; }
+      .text-sm { font-size: 13.5px !important; }
+      .text-base { font-size: 15px !important; }
+      .text-lg { font-size: 16px !important; }
+      .text-xl { font-size: 18px !important; }
+      #main-content .card.p-5, #main-content .card.p-4, #main-content .card.sm\:p-5, #main-content .card.sm\:p-6 { padding: .85rem !important; }
+      #main-content .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: .7rem !important; }
+      #main-content .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: .6rem !important; }
+      #main-content .gap-4 { gap: .7rem !important; }
+      #main-content .gap-3 { gap: .55rem !important; }
+      #main-content .kpi { padding: .7rem .8rem !important; }
+      #main-content .py-2\.5 { padding-top: .5rem !important; padding-bottom: .5rem !important; }
+      #main-content .py-3 { padding-top: .6rem !important; padding-bottom: .6rem !important; }
+      #main-content .rounded-2xl { border-radius: 14px; }
+      .card { border-radius: 14px; }
+      #app-shell header { height: 3.25rem !important; }
+      #page-title { font-size: 15px !important; }
+      .bottom-nav button { padding-top: .35rem !important; padding-bottom: .35rem !important; }
+      .bottom-nav .bn-ico { height: 1.6rem !important; }
       .tracking-wider, .tracking-wide { letter-spacing: .03em !important; }
       .mob-hide { display: none !important; }
       h1, h2, h3 { text-wrap: balance; }
-      #page-title { font-size: 16px; }
     }
     .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -1127,20 +1144,20 @@
 
         <section id="sec-history" class="smooth-panel hidden space-y-4">
           <div class="card p-1.5 sm:p-2 grid grid-cols-2 sm:flex gap-1">
-            <button id="htab-sales" onclick="switchHistTab('sales')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Продажи и чеки</button>
-            <button id="htab-rr" onclick="switchHistTab('rr')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Отчёты о розничных продажах</button>
+            <button id="htab-sales" onclick="switchHistTab('sales')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Продажи</button>
+            <button id="htab-rr" onclick="switchHistTab('rr')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Розничные отчёты</span><span class="hidden sm:inline">Отчёты о розничных продажах</span></button>
           </div>
           <div id="hist-sales" class="space-y-4">
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div class="flex flex-wrap items-end gap-2.5">
-                <div>
-                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Дата С</label>
-                  <input id="rep-date-from" type="date" onchange="renderSalesHistory()" class="px-3 py-1.5 text-xs font-medium border border-zinc-300 rounded-xl bg-white" />
+                <div class="w-[calc(50%-5px)] sm:w-auto">
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">С</label>
+                  <input id="rep-date-from" type="date" onchange="renderSalesHistory()" class="w-full px-3 py-1.5 text-xs font-medium border border-zinc-300 rounded-xl bg-white" />
                 </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Дата ПО</label>
-                  <input id="rep-date-to" type="date" onchange="renderSalesHistory()" class="px-3 py-1.5 text-xs font-medium border border-zinc-300 rounded-xl bg-white" />
+                <div class="w-[calc(50%-5px)] sm:w-auto">
+                  <label class="block text-[11px] font-semibold text-zinc-500 mb-1">По</label>
+                  <input id="rep-date-to" type="date" onchange="renderSalesHistory()" class="w-full px-3 py-1.5 text-xs font-medium border border-zinc-300 rounded-xl bg-white" />
                 </div>
                 <div class="flex gap-1.5">
                   <button onclick="setReportRange('today')" class="px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-medium cursor-pointer">Сегодня</button>
@@ -6076,20 +6093,20 @@
       const summaryBox = document.getElementById('period-summary-cards');
       summaryBox.innerHTML = `
         <div class="p-3 rounded-2xl bg-zinc-50 border border-zinc-200">
-          <div class="text-[11px] text-zinc-500">Оборот продаж (период)</div>
+          <div class="text-[11px] text-zinc-500">Оборот</div>
           <div class="text-base sm:text-lg font-extrabold text-zinc-900 mt-0.5">${fmt(metrics.grossRevenue)}</div>
         </div>
         <div class="p-3 rounded-2xl bg-zinc-50 border border-zinc-200">
-          <div class="text-[11px] text-zinc-500">Чеков / Товаров</div>
+          <div class="text-[11px] text-zinc-500">Чеков / товаров</div>
           <div class="text-base sm:text-lg font-extrabold text-zinc-900 mt-0.5">${salesInPeriod.length} чек. / ${totalUnitsSold} шт.</div>
         </div>
         <div class="p-3 rounded-2xl bg-rose-50/60 border border-rose-200">
-          <div class="text-[11px] text-rose-700">Возвраты за период</div>
+          <div class="text-[11px] text-rose-700">Возвраты</div>
           <div class="text-base sm:text-lg font-extrabold text-rose-700 mt-0.5">${fmt(metrics.totalRefunds)}</div>
         </div>
         ${isAdmin ? `
           <div class="p-3 rounded-2xl bg-amber-50/60 border border-amber-200">
-            <div class="text-[11px] text-amber-800">Удержания банков (−%)</div>
+            <div class="text-[11px] text-amber-800">Удержания банков</div>
             <div class="text-base sm:text-lg font-extrabold text-amber-900 mt-0.5">− ${fmt(metrics.effectiveBankFees)}</div>
           </div>
           <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-300">
@@ -6098,7 +6115,7 @@
           </div>
         ` : `
           <div class="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 col-span-1 lg:col-span-2">
-            <div class="text-[11px] text-zinc-500">Итого за вычетом возвратов</div>
+            <div class="text-[11px] text-zinc-500">Итого без возвратов</div>
             <div class="text-base sm:text-lg font-extrabold text-zinc-900 mt-0.5">${fmt(metrics.grossRevenue - metrics.totalRefunds)}</div>
           </div>
         `}
