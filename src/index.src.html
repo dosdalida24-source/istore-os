@@ -515,6 +515,7 @@
             <div id="sidebar-user-role" class="text-[11px] text-blue-200/60 truncate">Роль</div>
           </div>
         </button>
+        <div id="sb-version" class="nav-label px-3 text-[10px] text-blue-200/30"></div>
         <button onclick="logout()" class="nav-btn w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-3 hover:!text-rose-300 cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
           <span class="nav-label">Выйти</span>
@@ -1357,6 +1358,7 @@
               <button onclick="sendBackupToTelegram(true)" class="px-3 py-1.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Отправить копию в Telegram сейчас</button>
             </div>
             <div id="st-backup-info" class="text-[11px] text-zinc-400"></div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-zinc-100"><span id="st-version" class="text-[11px] text-zinc-400"></span><button onclick="location.reload()" class="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer">Проверить обновление</button></div>
           </div>
           <div id="st-cloud-card" class="card p-5 space-y-3 hidden" style="background: linear-gradient(135deg, #ffffff, #eff6ff)">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1685,6 +1687,11 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
+    const BUILD_ID = '/*BUILD_ID*/dev';
+    function buildLabel() {
+      const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
+      return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
+    }
 
     /* ---------- Хранилище (сейчас — браузер; далее — общая облачная база) ---------- */
     const Storage = {
@@ -1697,6 +1704,18 @@
           localStorage.setItem(DB_KEY, JSON.stringify(data));
           return true;
         } catch (e) {
+          // Онлайн-режим: в браузере лишь копия для быстрого старта. Если не влезает — храним её без фото
+          // (фото и так лежат в онлайн-базе). Данные магазина от этого не теряются.
+          if (typeof Cloud !== 'undefined' && Cloud.enabled && Cloud.key) {
+            try {
+              const slim = JSON.parse(JSON.stringify(data));
+              (slim.modelPhotos || []).forEach(p => { p.src = ''; });
+              (slim.stock || []).forEach(x => { x.photo = ''; });
+              slim.audit = (slim.audit || []).slice(0, 500);
+              localStorage.setItem(DB_KEY, JSON.stringify(slim));
+              return true;
+            } catch (e2) { try { localStorage.removeItem(DB_KEY); } catch (e3) {} return false; }
+          }
           notify('Память браузера заполнена. Удалите лишние фото или сделайте резервную копию в «Студии».', true);
           return false;
         }
@@ -2349,6 +2368,7 @@
       paintLogos();
       fillUserBox();
       $('sb-brand').textContent = db.storefrontCfg.brandName || 'iStore OS';
+      $('sb-version').textContent = 'Версия от ' + buildLabel();
 
       if (!clockTimer) {
         const tick = () => { const c = $('clock-display'); if (c) c.textContent = nowStr(); };
@@ -4608,6 +4628,7 @@
             <button onclick="printDoc('${d.id}')" class="px-3.5 py-2 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Печать</button>
             ${d.status === 'posted' ? `<button onclick="printDocLabels('${d.id}')" class="px-3.5 py-2 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Ценники</button>` : ''}
             ${d.status === 'draft' && isAdmin() ? `<button onclick="closeGenModal(); continueDraft('${d.id}')" class="px-3.5 py-2 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Открыть в конструкторе</button>` : ''}
+            ${(() => { const sib = d.status === 'posted' && d.type === 'purchase' && isAdmin() ? db.docs.filter(x => x.id !== d.id && x.status === 'posted' && x.type === 'purchase' && docDate(x) === docDate(d) && (x.supplierId || '') === (d.supplierId || '')) : []; return sib.length ? `<button onclick="docEd = null; closeGenModal(); mergeDayDocs('${[d, ...sib].map(x => x.id).join(',')}')" class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer">⇆ Объединить с ${sib.map(x => escH(x.num)).join(', ')}</button>` : ''; })()}
             ${d.status === 'posted' && isAdmin() ? `<button onclick="cancelDoc('${d.id}')" class="sm:ml-auto px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer">Отменить проведение</button>` : ''}
           </div>
         </div>
@@ -6743,11 +6764,14 @@
       $('st-cloud-card').classList.toggle('hidden', !(Cloud.enabled && Cloud.key));
       if (Cloud.enabled && Cloud.key) {
         $('st-backup-desc').textContent = 'База хранится онлайн и общая для всех устройств. Резервная копия — дополнительная страховка: скачивайте её раз в неделю.';
-        $('st-storage-usage').textContent = 'Онлайн-база • ' + $('st-storage-usage').textContent.replace('Занято ', 'кэш ');
+        const mb = JSON.stringify(db).length * 1.6 / 1024 / 1024; // примерно, с учётом хранения в Postgres
+        $('st-storage-usage').textContent = `Онлайн-база ≈ ${mb < 1 ? '<1' : mb.toFixed(1)} МБ из 500 МБ бесплатно`;
+        $('st-storage-usage').title = 'Бесплатный тариф Supabase — 500 МБ. Данные хранятся на сервере, а не в браузере.';
       }
       $('st-key-box').textContent = Cloud.key;
       $('st-auto-tg').checked = db.autoTgBackup !== false && tgReady();
       $('st-auto-tg').disabled = !tgReady();
+      $('st-version').textContent = 'Версия сайта от ' + buildLabel();
       $('st-backup-info').textContent = db.lastBackupAt ? 'Последняя копия: ' + db.lastBackupAt : 'Резервных копий ещё не делали';
       document.getElementById('st-brand-name').value = cfg.brandName || '';
       document.getElementById('st-hero-title').value = cfg.heroTitle || '';
@@ -7755,6 +7779,32 @@
       tiDraft = tiDraft.filter(x => x.id !== id);
       renderTiTable();
     }
+    // ---------- Автообновление: сайт сам видит, что на GitHub вышла новая версия ----------
+    let updateShown = false;
+    async function checkForUpdate() {
+      if (updateShown || !/^https?:/.test(location.protocol) || BUILD_ID === 'dev') return;
+      try {
+        const res = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+        const txt = await res.text();
+        const m = /const BUILD_ID = '([^']+)'/.exec(txt);
+        if (m && m[1] !== BUILD_ID && m[1] > BUILD_ID) showUpdateBar();
+      } catch (e) {}
+    }
+    function showUpdateBar() {
+      if (updateShown) return;
+      updateShown = true;
+      const bar = document.createElement('div');
+      bar.id = 'update-bar';
+      bar.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-24px)] max-w-md flex items-center gap-3 px-4 py-3 rounded-2xl text-white shadow-2xl smooth-panel';
+      bar.style.background = 'linear-gradient(135deg, #0b1838, #1d4ed8)';
+      bar.innerHTML = `<div class="flex-1 text-[13px]"><b>Доступна новая версия</b><div class="text-xs opacity-80">Обновите страницу, чтобы получить изменения</div></div>
+        <button onclick="location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-zinc-900 text-xs font-bold cursor-pointer">Обновить</button>`;
+      document.body.appendChild(bar);
+    }
+    setInterval(checkForUpdate, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+    setTimeout(checkForUpdate, 15000);
+
     // ======================================================================
     //  ЗАПУСК
     // ======================================================================

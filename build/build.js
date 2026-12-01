@@ -14,6 +14,11 @@ if (fs.existsSync(cfgFile)) {
   html = html.replace(/\/\*CLOUD_CONFIG\*\/[\s\S]*?\/\*END_CLOUD_CONFIG\*\//, JSON.stringify({ url: cfg.url || '', anonKey: cfg.anonKey || '' }));
   console.log('Облако:', cfg.url || '(не задано)');
 }
+// Метка версии: по ней открытый сайт понимает, что на GitHub вышла новая версия
+const d = new Date(), pad = n => String(n).padStart(2, '0');
+const kz = new Date(d.getTime() + 5 * 3600 * 1000);
+const buildId = `${kz.getUTCFullYear()}${pad(kz.getUTCMonth() + 1)}${pad(kz.getUTCDate())}${pad(kz.getUTCHours())}${pad(kz.getUTCMinutes())}${pad(kz.getUTCSeconds())}`;
+html = html.replace("'/*BUILD_ID*/dev'", `'${buildId}'`);
 // Проверка синтаксиса скрипта: сломанная сборка не должна попасть на сайт
 const vm = require('node:vm');
 const js = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
