@@ -775,6 +775,7 @@
                   <input id="doc-comment" type="text" oninput="onDocHeaderChange()" placeholder="Например: партия из Алматы" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
                 </div>
               </div>
+              <div id="doc-merge-hint" class="hidden mt-3 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900"></div>
             </div>
 
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
@@ -985,6 +986,7 @@
                 <input id="jr-to" type="date" onchange="renderJournal()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" />
               </div>
             </div>
+            <div id="jr-merge"></div>
             <div id="jr-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
             <div id="jr-list" class="space-y-2.5"></div>
           </div>
@@ -3195,6 +3197,7 @@
       d.paid = Math.max(0, Number($('doc-paid').value) || 0);
       d.paidMethod = $('doc-paid-method').value;
       $('intake-doc-badge').textContent = d.num;
+      updateMergeHint();
       clearTimeout(autosaveTimer);
       autosaveTimer = setTimeout(saveDraftSilently, 400);
     }
@@ -3208,6 +3211,7 @@
       $('doc-paid-method').value = d ? (d.paidMethod || 'cash') : 'cash';
       $('intake-doc-badge').textContent = d ? d.num : 'Новый документ';
       $('intake-autosave').textContent = d ? 'Черновик сохраняется автоматически' : '';
+      updateMergeHint();
     }
     function fillSupplierSelect(selected) {
       const sel = $('doc-supplier');
@@ -3834,6 +3838,7 @@
       if (!d) { fillDocHeader(); return; }
       const doClear = () => {
         db.docs = db.docs.filter(x => x.id !== d.id);
+        releaseDocNum(d);
         db.activeDraftId = null;
         scannedUnits = [];
         persist();
@@ -3906,6 +3911,56 @@
       d.postedBy = sessionUser ? sessionUser.name : '';
       return '';
     }
+    // Уже проведённая накладная за эту дату от этого же поставщика (trade-in и импорт не объединяем)
+    // Номер удалённого черновика возвращаем, если он был последним — без пропусков в нумерации
+    function releaseDocNum(d) {
+      const n = parseInt(String(d && d.num || '').replace(/\D/g, ''), 10);
+      if (n && n === db.seq.doc && !db.docs.some(x => x.id !== d.id && x.num === d.num)) db.seq.doc = n - 1;
+    }
+    function sameDayDoc(d) {
+      if (!d || d.type !== 'purchase') return null;
+      return db.docs.find(x => x.id !== d.id && x.status === 'posted' && x.type === 'purchase' && docDate(x) === docDate(d) && (x.supplierId || '') === (d.supplierId || '')) || null;
+    }
+    function updateMergeHint() {
+      const el = $('doc-merge-hint');
+      if (!el) return;
+      const d = getActiveDraft(false);
+      const t = d && d.supplierId ? sameDayDoc(d) : null;
+      el.classList.toggle('hidden', !t);
+      if (t) el.innerHTML = `За ${isoToRu(docDate(d))} от «${escH(supplierName(d.supplierId))}» уже есть накладная <b>${escH(t.num)}</b> (${docTotals(t).units} шт.). Новые товары <b>добавятся в неё</b> — второй документ за день не создаётся.`;
+    }
+    function printLabelsForStockIds(ids) {
+      const items = ids.map(id => db.stock.find(x => x.id === id)).filter(Boolean).flatMap(st => Array(st.cat === 'iphone' ? 1 : Math.min(st._addedQty || 1, 100)).fill(st));
+      if (!items.length) return notify('Нет товаров для печати', true);
+      printLabelItems(items, ' ');
+    }
+    // Добавить строки черновика в существующую накладную дня (как перепроведение)
+    function appendDraftToDoc(d, target) {
+      for (const l of d.lines) if (l.cat === 'iphone') for (const u of l.units) {
+        const st = db.stock.find(x => x.qty > 0 && (x.imei === u.imei || x.imei2 === u.imei));
+        if (st) return { err: `IMEI ${u.imei} уже числится на складе (${st.title})` };
+      }
+      const before = new Set(db.stock.map(x => x.id));
+      const qtyBefore = {}; db.stock.forEach(x => qtyBefore[x.id] = x.qty);
+      const added = JSON.parse(JSON.stringify(d.lines)).map(l => ({ ...l, id: uid('ln') }));
+      const e = applyDocEdit(target, target.lines.concat(added));
+      if (e) return { err: e };
+      const last = target.editLog[target.editLog.length - 1];
+      last.text = `Добавлено из приёмки (${sessionUser.name}): ` + last.text;
+      if (d.extNumber) target.extNumber = [target.extNumber, d.extNumber].filter(Boolean).join(', ');
+      if (d.comment) target.comment = [target.comment, d.comment].filter(Boolean).join('; ');
+      if (d.paid > 0) syncDocPayment(target, docPaidAmount(target) + d.paid, d.paidMethod);
+      // какие позиции появились/пополнились — для печати ценников
+      const touched = [];
+      added.forEach(l => {
+        if (l.cat === 'iphone') l.units.forEach(u => u.stockId && touched.push(u.stockId));
+        else if (l.stockId) { const st = db.stock.find(x => x.id === l.stockId); if (st) { st._addedQty = l.qty; touched.push(st.id); } }
+      });
+      db.docs = db.docs.filter(x => x.id !== d.id);
+      releaseDocNum(d);
+      return { touched };
+    }
+
     function postDoc() {
       const d = getActiveDraft(false);
       if (!d || !d.lines.length) return notify('Накладная пустая', true);
@@ -3913,6 +3968,31 @@
       if (!d.supplierId) { $('doc-supplier').focus(); return notify('Выберите поставщика (или «Без поставщика»)', true); }
       const t = docTotals(d);
       if (d.paid > t.cost) return notify('Оплата больше суммы накладной', true);
+      const target = sameDayDoc(d);
+      if (target) {
+        const res = appendDraftToDoc(d, target);
+        if (res.err) return notify(res.err, true);
+        db.activeDraftId = null;
+        logEvent('stock', `Пополнена накладная ${target.num}`, `За ${isoToRu(docDate(target))}: +${t.units} шт. на ${fmt(t.cost)}, оплачено ${fmt(d.paid)}. ` + d.lines.map(l => `${l.title} ×${lineUnits(l)}`).join('; '));
+        scannedUnits = [];
+        fillDocHeader(); renderScannedList(); renderDocLines(); updateNavBadges();
+        notify(`Добавлено в ${target.num}: +${t.units} шт.`);
+        const tt = docTotals(target);
+        window.__lastTouched = res.touched;
+        openGenModal(`${modalHead('Товар добавлен в накладную дня', `${escH(target.num)} от ${isoToRu(docDate(target))} • ${escH(supplierName(target.supplierId))}`)}
+          <div class="p-5 space-y-4">
+            <div class="flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xl shrink-0">✓</div>
+              <div class="text-sm"><b class="text-emerald-900">+${t.units} шт. на ${fmt(t.cost)}</b><div class="text-xs text-emerald-800">теперь в ${escH(target.num)}: ${tt.units} шт. на ${fmt(tt.cost)} • уже на складе и витрине</div></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="closeGenModal(); printLabelsForStockIds(window.__lastTouched || [])" class="py-3 rounded-xl bg-zinc-900 text-white text-sm font-bold cursor-pointer">Ценники на добавленное (${t.units})</button>
+              <button onclick="closeGenModal(); openDocEditor('${target.id}')" class="py-3 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-sm font-semibold cursor-pointer">Открыть ${escH(target.num)}</button>
+            </div>
+            <button onclick="closeGenModal()" class="w-full py-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 cursor-pointer">Продолжить приёмку</button>
+          </div>`);
+        return;
+      }
       const err = postDocObject(d);
       if (err) return notify(err, true);
       if (d.paid > 0 && d.supplierId !== NO_SUPPLIER) {
@@ -3966,6 +4046,7 @@
         return true;
       });
       const sorted = sortJournal(list);
+      renderMergeBanner();
 
       const posted = list.filter(d => d.status === 'posted');
       const sum = posted.reduce((s, d) => s + docTotals(d).cost, 0);
@@ -4007,6 +4088,46 @@
           </div>
         </div>`;
       }).join('') + '</div>';
+    }
+    // Накладные одного дня от одного поставщика — предложить объединить
+    function sameDayGroups() {
+      const g = {};
+      db.docs.filter(d => d.status === 'posted' && d.type === 'purchase').forEach(d => { const k = docDate(d) + '|' + (d.supplierId || ''); (g[k] = g[k] || []).push(d); });
+      return Object.values(g).filter(list => list.length > 1);
+    }
+    function renderMergeBanner() {
+      const box = $('jr-merge');
+      if (!box) return;
+      const groups = isAdmin() ? sameDayGroups() : [];
+      box.innerHTML = groups.map(list => {
+        const ids = list.map(d => d.id).join(',');
+        return `<div class="card p-3.5 flex flex-wrap items-center justify-between gap-3 border-blue-200" style="background:#eff6ff">
+          <div class="text-xs text-blue-900"><b>${isoToRu(docDate(list[0]))} • ${escH(supplierName(list[0].supplierId))}:</b> ${list.length} накладные (${list.map(d => escH(d.num)).join(', ')}) — можно объединить в одну</div>
+          <button onclick="mergeDayDocs('${ids}')" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Объединить</button>
+        </div>`;
+      }).join('');
+      box.className = groups.length ? 'space-y-2' : '';
+    }
+    function mergeDayDocs(idsStr) {
+      const list = idsStr.split(',').map(id => db.docs.find(d => d.id === id)).filter(Boolean).sort((a, b) => String(a.num).localeCompare(String(b.num)));
+      if (list.length < 2) return;
+      const target = list[0], rest = list.slice(1);
+      openDiscardConfirm(`Объединить ${list.map(d => d.num).join(', ')} в одну накладную ${target.num}? Товар, оплаты и история сохранятся.`, () => {
+        rest.forEach(d => {
+          target.lines = target.lines.concat(d.lines);
+          db.stock.forEach(x => { if (x.docId === d.id) { x.docId = target.id; x.docNum = target.num; } });
+          db.supplierPayments.forEach(pm => { if (pm.docId === d.id) pm.docId = target.id; });
+          if (d.extNumber) target.extNumber = [target.extNumber, d.extNumber].filter(Boolean).join(', ');
+          if (d.comment) target.comment = [target.comment, d.comment].filter(Boolean).join('; ');
+          target.paid = (target.paid || 0) + (d.paid || 0);
+          target.editLog = (target.editLog || []).concat(d.editLog || []);
+        });
+        target.editLog.push({ at: nowStr(), by: sessionUser.name, text: `Объединено в одну накладную: ${list.map(d => d.num).join(', ')}` });
+        db.docs = db.docs.filter(d => !rest.includes(d));
+        logEvent('stock', `Объединены накладные за ${isoToRu(docDate(target))}`, `${list.map(d => d.num).join(' + ')} → ${target.num}: ${docTotals(target).units} шт. на ${fmt(docTotals(target).cost)}`);
+        renderJournal();
+        notify(`Объединено в ${target.num}`);
+      });
     }
     function continueDraft(id) {
       db.activeDraftId = id;
