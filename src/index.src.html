@@ -832,8 +832,9 @@
                     <button onclick="setIntakeCond('used')" id="icond-used" class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Б/У • 3 мес.</button>
                     <div id="intake-battery-wrap" class="hidden items-center gap-1.5">
                       <label class="text-xs text-zinc-500">АКБ</label>
-                      <input id="intake-battery" type="number" min="50" max="100" value="95" oninput="updateIntakePreviewCard()" class="w-20 px-2.5 py-1.5 text-xs font-bold border border-zinc-300 rounded-xl" />
+                      <input id="intake-battery" type="number" min="50" max="100" value="95" oninput="onIntakeBatteryInput()" class="w-20 px-2.5 py-1.5 text-xs font-bold border border-zinc-300 rounded-xl" />
                       <span class="text-xs text-zinc-500">%</span>
+                      <span id="intake-cycles-wrap" class="hidden items-center gap-1.5 ml-1"><label class="text-xs text-zinc-500">Циклы</label><input id="intake-cycles" type="number" min="0" max="2000" inputmode="numeric" placeholder="0" oninput="updateIntakePreviewCard()" class="w-20 px-2.5 py-1.5 text-xs font-bold border border-zinc-300 rounded-xl" /></span>
                     </div>
                   </div>
                   <div id="dynamic-iphone-groups" class="space-y-3.5"></div>
@@ -1049,6 +1050,10 @@
                 <label class="text-xs text-zinc-600">Выкупаем за (₸)<input id="ti-offer" type="number" min="0" oninput="tiCheckOffer()" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">Цена продажи (₸)<input id="ti-retail" type="number" min="0" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">IMEI (15 цифр)<input id="ti-imei" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono" /></label>
+                <label class="text-xs text-zinc-600">SIM (для ценника) *
+                  <select id="ti-sim-label" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"><option value="">— выберите —</option><option>SIM + eSIM</option><option>Dual eSIM</option></select>
+                </label>
+                <label id="ti-cycles-wrap" class="hidden text-xs text-zinc-600">Циклы зарядки (АКБ 100%)<input id="ti-cycles" type="number" min="0" max="2000" inputmode="numeric" placeholder="Например: 23" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">Цвет
                   <select id="ti-color-sel" onchange="document.getElementById('ti-color').classList.toggle('hidden', this.value !== '__other'); if (this.value !== '__other') document.getElementById('ti-color').value = this.value" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"></select>
                   <input id="ti-color" placeholder="Впишите цвет" class="hidden mt-1.5 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" />
@@ -3893,6 +3898,11 @@
       if (cat !== 'iphone') fillTitleSuggest();
       renderIntakeBuilder();
     }
+    function onIntakeBatteryInput() {
+      const full = Number($('intake-battery').value) >= 100, w = $('intake-cycles-wrap');
+      w.classList.toggle('hidden', !full); w.classList.toggle('inline-flex', full);
+      updateIntakePreviewCard();
+    }
     function setIntakeCond(cond) {
       const changed = intakeCond !== cond;
       intakeCond = cond;
@@ -4259,7 +4269,7 @@
         const st = intakeSelected.storages ? ` ${intakeSelected.storages}` : '';
         const col = intakeSelected.colors ? ` ${intakeSelected.colors}` : '';
         const bat = Math.min(100, Math.max(1, Number($('intake-battery').value) || 0));
-        const condStr = intakeCond === 'new' ? 'Новый' : `Б/У, АКБ ${bat}%`;
+        const condStr = intakeCond === 'new' ? 'Новый' : usedCondStr(bat, $('intake-cycles').value.trim());
         return {
           cat: 'iphone', title: `${m}${t}${st}${col}`.trim(),
           meta: [intakeSelected.simTypes, condStr, ...customExtras].filter(Boolean).join(' • '),
@@ -8302,6 +8312,10 @@
     }
 
     const LABEL_STYLES = { min: 'Минимал', con: 'Контраст', cls: 'Классика' };
+    // «23 цикла» из описания: «Б/У, АКБ 100%, 23 цикла»
+    function cyclesWord(n) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? 'циклов' : d === 1 ? 'цикл' : d >= 2 && d <= 4 ? 'цикла' : 'циклов'; }
+    function cyclesOf(it) { const m = /(\d+)\s*цикл/i.exec(it && it.meta || ''); return m ? +m[1] : null; }
+    function usedCondStr(bat, cycles) { return `Б/У, АКБ ${bat}%` + (bat >= 100 && cycles != null && cycles !== '' ? `, ${+cycles} ${cyclesWord(+cycles)}` : ''); }
     function labelParts(it) {
       const used = it.cond === 'used';
       let t = (it.title || '').trim();
@@ -8312,10 +8326,11 @@
       if (m) { storage = m[1].replace(/\s/g, '').toUpperCase(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim(); }
       const metaParts = (it.meta || '').split(' • ').map(x => x.trim()).filter(Boolean);
       const sim = metaParts.find(x => /sim/i.test(x)) || '';
+      const cyc = cyclesOf(it);
       const spec = it.cat === 'iphone'
-        ? [storage, color, sim].filter(Boolean).join(' · ')
+        ? [storage, color, sim, used && cyc != null ? cyc + ' ' + cyclesWord(cyc) : ''].filter(Boolean).join(' · ')
         : metaParts.filter(x => !/^(аксессуар|устройство|новый|импорт excel)$/i.test(x)).join(' · ');
-      const tag = it.cat === 'iphone' ? (used ? `USED${it.battery && it.battery < 100 ? ' · ' + it.battery + '%' : ''}` : 'NEW') : (it.cat === 'other' ? (used ? 'USED' : 'NEW') : '');
+      const tag = it.cat === 'iphone' ? (used ? `USED${it.battery ? ' · ' + it.battery + '%' : ''}` : 'NEW') : (it.cat === 'other' ? (used ? 'USED' : 'NEW') : '');
       const war = it.cat === 'iphone' ? (used ? 'Гарантия 3 мес' : 'Гарантия 12 мес') : '';
       return { used, model: t || it.title || '', spec, tag, war, price: Number(it.retail || 0).toLocaleString('ru-RU') };
     }
@@ -8328,7 +8343,8 @@
         if (it.color && t.toLowerCase().endsWith(it.color.toLowerCase())) t = t.slice(0, t.length - it.color.length).trim();
         const simPart = (it.meta || '').split(' • ')[0];
         const sim = /sim/i.test(simPart) ? simPart : '';
-        const sub = it.cat === 'iphone' ? ([it.color, P.used && it.battery ? it.battery + '%' : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim() : (it.meta || '');
+        const cy = cyclesOf(it);
+        const sub = it.cat === 'iphone' ? ([it.color, P.used && it.battery ? it.battery + '%' : '', P.used && cy != null ? cy + ' ' + cyclesWord(cy) : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim() : (it.meta || '');
         return `<div class="lb t-cls"><div class="br">${escH(brand)}</div><div>${escH((P.used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${P.price} ТГ</div><div>${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
       }
       if (style === 'con') {
@@ -8539,6 +8555,10 @@
       box.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[11px] text-emerald-800">Диапазон выкупа (${TI_COLS[band]})</div><div class="text-lg font-black text-emerald-800">${c.min === c.max ? fmt(c.min) : fmt(c.min) + ' – ' + fmt(c.max)}</div>${note}</div>`;
       document.getElementById('ti-offer').value = c.min;
       document.getElementById('ti-accept').classList.remove('hidden');
+      const simSel = document.getElementById('ti-sim-label');
+      if (sim === 'esim') simSel.value = 'Dual eSIM'; else if (sim === 'sim') simSel.value = 'SIM + eSIM';
+      const full = band === 6 || (band !== 7 && Number(document.getElementById('ti-batt').value) >= 100);
+      document.getElementById('ti-cycles-wrap').classList.toggle('hidden', !full);
       tiFillColors(model);
       tiCheckOffer();
     }
@@ -8553,7 +8573,13 @@
     function tiFillColors(model) {
       const base = (/^(iPhone\s*\d+)/i.exec(model || '') || [])[1] || '';
       const prof = Object.keys(db.modelProfiles).find(k => k.toLowerCase() === base.toLowerCase());
-      const colors = prof ? db.modelProfiles[prof].colors || [] : [];
+      let colors = prof ? db.modelProfiles[prof].colors || [] : [];
+      const cat = USED_CATALOG[base.replace(/\s+/, ' ').replace(/^iphone/i, 'iPhone')];
+      if (cat) {
+        const tm = /(pro\s*max|pro|plus|mini|air|\de)\b/i.exec(model.slice(base.length)) || /^iphone\s*\d+(e)\b/i.exec(model);
+        const t = !tm ? 'Обычный' : /max/i.test(tm[1]) ? 'Pro Max' : /^pro$/i.test(tm[1]) ? 'Pro' : /plus/i.test(tm[1]) ? 'Plus' : /mini/i.test(tm[1]) ? 'mini' : /air/i.test(tm[1]) ? 'Air' : 'e';
+        if (cat[t]) colors = cat[t][1];
+      }
       const sel = document.getElementById('ti-color-sel');
       const prev = document.getElementById('ti-color').value;
       sel.innerHTML = `<option value="">— выберите цвет —</option>` + colors.map(c => `<option ${c === prev ? 'selected' : ''}>${escH(c)}</option>`).join('') + `<option value="__other">Другой…</option>`;
@@ -8589,12 +8615,15 @@
       if (imei2 && !/^\d{15}$/.test(imei2)) return notify('IMEI 2 должен состоять из 15 цифр', true);
       const credit = document.getElementById('ti-credit').checked;
       const isNew = tiCur.band === 7, batt = isNew || tiCur.band === 6 ? 100 : (Number(g('ti-batt')) || 0);
-      const simTxt = { any: '', esim: 'eSIM', sim: 'SIM + eSIM' }[document.getElementById('ti-sim').value];
+      const simTxt = document.getElementById('ti-sim-label').value;
+      if (!simTxt) return notify('Выберите SIM: SIM + eSIM или Dual eSIM', true);
+      const cyc = !isNew && batt >= 100 ? g('ti-cycles') : '';
+      if (tiCur.band === 6 && cyc === '') return notify('Укажите количество циклов зарядки', true);
       const color = g('ti-color');
       const line = {
         id: uid('ln'), cat: 'iphone', cond: isNew ? 'new' : 'used',
         title: tiCur.row.model + (color ? ' ' + color : ''),
-        meta: [simTxt, isNew ? 'Новый' : `Б/У, АКБ ${batt}%`].filter(Boolean).join(' • '),
+        meta: [simTxt, isNew ? 'Новый' : usedCondStr(batt, cyc)].filter(Boolean).join(' • '),
         color, battery: batt, cost: offer, retail, allowGift: false, photo: '',
         units: [{ imei, imei2, serial }]
       };
@@ -8610,7 +8639,7 @@
       ensureSku(item);
       logEvent('stock', `Приёмка trade-in ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}`);
       const client = { fio: g('ti-fio'), phone: g('ti-phone') };
-      ['ti-retail', 'ti-imei', 'ti-imei2', 'ti-serial', 'ti-color', 'ti-fio', 'ti-phone'].forEach(i => document.getElementById(i).value = '');
+      ['ti-retail', 'ti-imei', 'ti-imei2', 'ti-serial', 'ti-color', 'ti-fio', 'ti-phone', 'ti-cycles', 'ti-sim-label'].forEach(i => document.getElementById(i).value = '');
       tiPhotoData = ''; document.getElementById('ti-photo-thumb').innerHTML = 'нет фото';
       document.getElementById('ti-credit').checked = false; tiCreditToggle();
       tiCalc();
