@@ -683,8 +683,8 @@
             <div class="lg:col-span-5 space-y-4">
               <div class="card p-4 space-y-3">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">3. Данные клиента *</span>
-                  <span class="text-[11px] text-rose-600 font-medium">Обязательно</span>
+                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">3. Данные клиента</span>
+                  <span id="client-req-badge" class="text-[11px] text-rose-600 font-medium">Обязательно</span>
                 </div>
                 <input id="client-fio" type="text" oninput="this.classList.remove('border-rose-500')" placeholder="ФИО клиента *"
                   class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-zinc-900" />
@@ -1494,7 +1494,8 @@
         </div>
         <div>
           <label class="block text-zinc-600 mb-1">Остаток (шт.)</label>
-          <input id="edit-st-qty" type="number" oninput="checkEditStockDirty()" class="w-full px-3 py-2 border border-zinc-300 rounded-xl font-bold" />
+          <input id="edit-st-qty" type="number" disabled class="w-full px-3 py-2 border border-zinc-200 rounded-xl font-bold bg-zinc-50 text-zinc-600" />
+          <div class="text-[10px] text-zinc-400 mt-0.5">Меняется приёмкой, продажей, возвратом или списанием</div>
         </div>
         <div>
           <label class="block text-zinc-600 mb-1">Закупочная цена (₸)</label>
@@ -1745,7 +1746,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261201210109';
+    const BUILD_ID = '20261207113118';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -5774,7 +5775,7 @@
       $('edit-st-retail').value = editStockSnapshot.retail;
       $('edit-st-photo').value = editStockSnapshot.photo.startsWith('data:') ? '' : editStockSnapshot.photo;
       $('edit-st-photo').dataset.data = editStockSnapshot.photo;
-      $('edit-st-qty').disabled = item.cat === 'iphone';
+      $('edit-st-qty').disabled = true;
       $('edit-st-imei2').parentElement.classList.toggle('hidden', item.cat !== 'iphone');
       $('edit-st-serial').parentElement.classList.toggle('hidden', item.cat !== 'iphone');
       $('edit-st-imei').previousElementSibling.textContent = item.cat === 'iphone' ? 'IMEI 1' : 'Штрихкод';
@@ -5836,7 +5837,6 @@
       item.imei = imei || item.imei;
       item.imei2 = $('edit-st-imei2').value.trim();
       item.serial = $('edit-st-serial').value.trim().toUpperCase();
-      if (item.cat !== 'iphone') item.qty = Math.max(0, Math.floor(Number($('edit-st-qty').value) || 0));
       item.cost = Math.max(0, Number($('edit-st-cost').value) || 0);
       item.retail = Math.max(0, Number($('edit-st-retail').value) || 0);
       const newPhoto = editPhotoValue();
@@ -6114,11 +6114,22 @@
       renderCart();
     }
 
+    // ФИО и телефон обязательны, если в чеке есть телефон или рассрочка
+    function clientRequired() { return cart.some(c => c.cat === 'iphone') || paymentMode !== 'cash' || !!posTradeInDoc(); }
+    function updateClientRequired() {
+      const req = clientRequired(), b = document.getElementById('client-req-badge');
+      if (!b) return;
+      b.textContent = req ? 'Обязательно' : 'Необязательно';
+      b.className = 'text-[11px] font-medium ' + (req ? 'text-rose-600' : 'text-zinc-400');
+      $('client-fio').placeholder = req ? 'ФИО клиента *' : 'ФИО клиента';
+      $('client-phone').placeholder = req ? 'Телефон клиента *' : 'Телефон клиента';
+    }
     function toggleCartGift(idx) {
       if (!sessionUser.canGift && sessionUser.role !== 'admin') {
         return notify('Доступ на подарки не выдан начальником', true);
       }
       const c = cart[idx];
+      if (c.cat === 'iphone') return notify('Телефон нельзя оформить в подарок', true);
       if (!c.isGift && c.allowGift === false && sessionUser.role !== 'admin') {
         return notify('Этот товар нельзя оформлять в подарок', true);
       }
@@ -6137,6 +6148,7 @@
     }
 
     function renderCart() {
+      updateClientRequired();
       const list = document.getElementById('cart-items-list');
       list.innerHTML = '';
 
@@ -6166,9 +6178,9 @@
                 class="w-full pl-3 pr-7 py-2 border border-zinc-300 rounded-lg bg-white font-bold text-right num" />
               <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400">₸</span>
             </div>
-            <button onclick="toggleCartGift(${idx})" class="px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
+            ${item.cat === 'iphone' ? '' : `<button onclick="toggleCartGift(${idx})" class="px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
               ${item.isGift ? 'Подарок ✓' : 'В подарок'}
-            </button>
+            </button>`}
           </div>
         `;
         list.appendChild(div);
@@ -6184,6 +6196,7 @@
 
     function setPaymentMode(mode) {
       paymentMode = mode;
+      updateClientRequired();
       ['cash', 'bank', 'split'].forEach(m => {
         document.getElementById('pay-mode-' + m).className = m === mode
           ? 'py-1.5 rounded-lg bg-white text-zinc-900 shadow-2xs transition cursor-pointer'
@@ -6335,15 +6348,16 @@
 
       const fioInput = document.getElementById('client-fio');
       const phoneInput = document.getElementById('client-phone');
-      const fio = fioInput.value.trim();
+      const needClient = clientRequired();
+      const fio = fioInput.value.trim() || (needClient ? '' : 'Розничный покупатель');
       const phone = phoneInput.value.trim();
 
-      if (!fio || fio.length < 3) {
+      if (needClient && (!fio || fio.length < 3)) {
         fioInput.classList.add('border-rose-500');
         fioInput.focus();
         return notify('Заполните ФИО клиента для чека и гарантии', true);
       }
-      if (phone.replace(/\D/g, '').length < 10) {
+      if ((needClient || phone) && phone.replace(/\D/g, '').length < 10) {
         phoneInput.classList.add('border-rose-500');
         phoneInput.focus();
         return notify('Заполните номер телефона клиента', true);
