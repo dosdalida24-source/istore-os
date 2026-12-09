@@ -1753,7 +1753,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261209181540';
+    const BUILD_ID = '20261209182029';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -8645,8 +8645,7 @@
         if (o) { opts.push(o); left = left.replace(new RegExp(' ' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ', 'i'), ' '); }
       });
       if (left.trim()) opts.push(left.trim());
-      const sn = it.serial || (best.idMode === 'imei' && it.imei && it.imei !== '—' ? it.imei : '');
-      return { model: best.name, type: type.name, spec: [...opts, sn ? (best.idMode === 'imei' ? 'IMEI ' : 'S/N ') + sn : ''].filter(Boolean).join(' · ') || type.name };
+      return { model: best.name, type: type.name, spec: opts.join(' · ') || type.name };
     }
     function labelParts(it) {
       const used = it.cond === 'used';

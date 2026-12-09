@@ -8645,8 +8645,7 @@
         if (o) { opts.push(o); left = left.replace(new RegExp(' ' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ', 'i'), ' '); }
       });
       if (left.trim()) opts.push(left.trim());
-      const sn = it.serial || (best.idMode === 'imei' && it.imei && it.imei !== '—' ? it.imei : '');
-      return { model: best.name, type: type.name, spec: [...opts, sn ? (best.idMode === 'imei' ? 'IMEI ' : 'S/N ') + sn : ''].filter(Boolean).join(' · ') || type.name };
+      return { model: best.name, type: type.name, spec: opts.join(' · ') || type.name };
     }
     function labelParts(it) {
       const used = it.cond === 'used';
