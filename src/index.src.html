@@ -840,8 +840,9 @@
                   <div id="dynamic-iphone-groups" class="space-y-3.5"></div>
                 </div>
 
+                <div id="intake-dev-builder" class="space-y-3.5 hidden"></div>
                 <div id="intake-other-fields" class="space-y-3 hidden">
-                  <div>
+                  <div id="intake-simple-title-wrap">
                     <label class="block text-[11px] font-semibold text-zinc-500 mb-1">Название товара *</label>
                     <input id="intake-simple-title" type="text" list="intake-title-suggest" oninput="onSimpleTitleInput()" placeholder="Например: Чехол MagSafe Clear Case" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl" />
                     <datalist id="intake-title-suggest"></datalist>
@@ -860,7 +861,7 @@
                       </div>
                     </div>
                   </div>
-                  <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                  <label id="intake-allow-gift-wrap" class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
                     <input id="intake-allow-gift" type="checkbox" checked class="accent-blue-600 w-4 h-4" />
                     Можно выдавать в подарок (0 ₸) сотрудникам с правом на подарки
                   </label>
@@ -897,7 +898,7 @@
                   <div class="scan-box p-3.5 rounded-2xl text-white" style="background: linear-gradient(135deg, #0b1838, #12306f)">
                     <div class="beam"></div>
                     <div class="flex items-center justify-between mb-2">
-                      <label for="intake-imei" class="text-xs font-bold">Сканер IMEI</label>
+                      <label id="intake-scan-label" for="intake-imei" class="text-xs font-bold">Сканер IMEI</label>
                       <span id="intake-imei-len" class="text-[11px] font-mono text-blue-200">0 / 15</span>
                     </div>
                     <input id="intake-imei" type="text" inputmode="numeric" autocomplete="off" oninput="onImeiInput(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();addScannedImei()}" placeholder="Отсканируйте IMEI"
@@ -1001,6 +1002,7 @@
                   <option value="all">Все</option>
                   <option value="purchase">Поступление</option>
                   <option value="tradein">Trade-in</option>
+                  <option value="buyout">Скупка</option>
                   <option value="import">Импорт Excel</option>
                 </select>
               </div>
@@ -1901,6 +1903,7 @@
         intakeGroupLabels: { models: 'Модель', tiers: 'Модификация', storages: 'Память', colors: 'Цвет', simTypes: 'SIM' },
         modelProfiles: JSON.parse(JSON.stringify(DEFAULT_MODEL_PROFILES)),
         customIntakeFields: [],
+        devCatalog: [],
         stockColumns: [
           { key: 'title', label: 'Товар', visible: true },
           { key: 'imei', label: 'IMEI / Код', visible: true },
@@ -1932,7 +1935,7 @@
     function normalizeDb(raw) {
       const base = freshDb();
       const d = Object.assign({}, base, raw || {});
-      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos', 'nomenclature'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
+      ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'customIntakeFields', 'intakeModels', 'modelPhotos', 'nomenclature', 'devCatalog'].forEach(k => { if (!Array.isArray(d[k])) d[k] = base[k] || []; });
       // Фото из отдельных телефонов переносим в фото модели (одно на все объёмы памяти)
       if (!d.photosMigrated) d.stock.forEach(x => {
         if (x.photo && x.cat === 'iphone') {
@@ -1971,6 +1974,7 @@
       // Нумерация чеков продолжает существующую
       d.sales.forEach(s => { const n = parseInt(String(s.num || '').replace(/\D/g, ''), 10); if (n > d.seq.chk) d.seq.chk = n; });
       relinkNomenclature(d);
+      dedupeDocNums(d);
       d.version = APP_VERSION;
       return d;
     }
@@ -2001,9 +2005,36 @@
       if (a >= 1e3) return Math.round(n / 1e3).toLocaleString('ru-RU') + ' тыс ₸';
       return fmt(n);
     }
+    // Номер берётся после максимального уже существующего — два устройства не выдадут одинаковый
+    const NUM_SOURCES = { doc: d => d.docs, chk: d => d.sales, ret: d => d.returns || [], pay: d => d.supplierPayments || [] };
+    function maxNumOf(d, kind, prefix) {
+      let max = 0;
+      (NUM_SOURCES[kind] ? NUM_SOURCES[kind](d) : []).forEach(x => { const s = String(x.num || ''); if (s.startsWith(prefix)) { const n = parseInt(s.slice(prefix.length), 10); if (n > max) max = n; } });
+      return max;
+    }
     function nextNum(kind, prefix, pad) {
-      db.seq[kind] = (db.seq[kind] || 0) + 1;
+      db.seq[kind] = Math.max(db.seq[kind] || 0, maxNumOf(db, kind, prefix)) + 1;
       return prefix + String(db.seq[kind]).padStart(pad || 6, '0');
+    }
+    // Повторившиеся номера документов: более поздний документ получает следующий свободный номер
+    function dedupeDocNums(d) {
+      const by = new Map();
+      (d.docs || []).forEach(x => { if (!x.num) return; (by.get(x.num) || by.set(x.num, []).get(x.num)).push(x); });
+      let changed = false;
+      by.forEach((list, num) => {
+        if (list.length < 2) return;
+        list.sort((a, b) => (parseDt(a.createdAt) - parseDt(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+        list.slice(1).forEach(x => {
+          d.seq = d.seq || {};
+          const n = Math.max(d.seq.doc || 0, maxNumOf(d, 'doc', 'ПН-')) + 1;
+          d.seq.doc = n;
+          const nn = 'ПН-' + String(n).padStart(6, '0');
+          (d.stock || []).forEach(st => { if (st.docId === x.id) st.docNum = nn; });
+          (d.supplierPayments || []).forEach(pm => { if (pm.docId === x.id && pm.comment) pm.comment = pm.comment.replace(num, nn); });
+          x.prevNum = num; x.num = nn; changed = true;
+        });
+      });
+      return changed;
     }
     function plural(n, one, few, many) {
       const m10 = n % 10, m100 = n % 100;
@@ -2168,6 +2199,7 @@
 
     function persist() {
       relinkNomenclature(db);
+      dedupeDocNums(db);
       Storage.save(db);
       if (typeof Cloud !== 'undefined') Cloud.schedulePush();
       if (!$('storefront-view').classList.contains('hidden')) renderStorefront();
@@ -3795,7 +3827,9 @@
       }
       return d;
     }
-    function lineUnits(l) { return l.cat === 'iphone' ? (l.units || []).length : (Number(l.qty) || 0); }
+    // Поштучная строка: iPhone или устройство с IMEI / серийным номером
+    function isUnitLine(l) { return !!l && (l.cat === 'iphone' || Array.isArray(l.units)); }
+    function lineUnits(l) { return isUnitLine(l) ? (l.units || []).length : (Number(l.qty) || 0); }
     function docTotals(d) {
       let units = 0, cost = 0, retail = 0;
       (d.lines || []).forEach(l => { const n = lineUnits(l); units += n; cost += n * (Number(l.cost) || 0); retail += n * (Number(l.retail) || 0); });
@@ -3893,11 +3927,126 @@
         $('icat-' + c).className = `py-2 rounded-lg cursor-pointer ${c === cat ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800'}`;
       });
       $('intake-iphone-fields').classList.toggle('hidden', cat !== 'iphone');
-      $('intake-imei-block').classList.toggle('hidden', cat !== 'iphone');
       $('intake-other-fields').classList.toggle('hidden', cat === 'iphone');
       if (cat !== 'iphone') fillTitleSuggest();
+      $('btn-toggle-intake-edit').classList.toggle('hidden', cat !== 'iphone' || intakeCond === 'used');
+      renderDevBuilder();
       renderIntakeBuilder();
     }
+
+    /* ---------- Другие устройства: справочник Тип → Модель → характеристики (настраивает начальник) ---------- */
+    let devSel = { t: '', m: '', o: {} }, devEdit = false;
+    const DEV_ID_MODES = { imei: 'IMEI', serial: 'Серийный номер', none: 'Без номера (по количеству)' };
+    function devType() { return (db.devCatalog || []).find(t => t.id === devSel.t) || null; }
+    function devModel() { const t = devType(); return t ? (t.models || []).find(m => m.id === devSel.m) || null : null; }
+    // Режим сканера: IMEI для iPhone и устройств с IMEI, серийный номер — для остальных
+    function scanMode() {
+      if (intakeCat === 'iphone') return 'imei';
+      const m = intakeCat === 'other' ? devModel() : null;
+      return m && m.idMode !== 'none' ? m.idMode : '';
+    }
+    function devSyncSel() {
+      const cat = db.devCatalog || [];
+      if (devSel.t !== '__free' && !cat.some(t => t.id === devSel.t)) devSel.t = cat.length ? cat[0].id : '__free';
+      const t = devType();
+      if (t && !(t.models || []).some(m => m.id === devSel.m)) devSel.m = (t.models || [])[0] ? t.models[0].id : '';
+      const m = devModel();
+      if (m) (m.groups || []).forEach(g => { if (!g.options.includes(devSel.o[g.id])) devSel.o[g.id] = g.options[0] || ''; });
+    }
+    function devChip(label, active, onclick, del) {
+      return `<span class="inline-flex items-center"><button type="button" onclick="${onclick}" class="chip px-3 py-1.5 rounded-xl text-xs font-medium border ${active ? 'active' : 'bg-white border-zinc-200 text-zinc-700 hover:border-blue-300'} cursor-pointer">${escH(label)}</button>${del && devEdit ? `<button type="button" onclick="${del}" title="Удалить" class="ml-0.5 px-1.5 py-0.5 text-sm font-bold text-rose-600 hover:bg-rose-50 rounded cursor-pointer">×</button>` : ''}</span>`;
+    }
+    function devPlus(onclick, title) { return isAdmin() ? `<button type="button" onclick="${onclick}" title="${title}" class="w-7 h-7 text-xs font-bold rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-600 cursor-pointer">+</button>` : ''; }
+    function renderDevBuilder() {
+      const box = $('intake-dev-builder');
+      const on = intakeCat === 'other';
+      box.classList.toggle('hidden', !on);
+      if (!on) { updateDevUi(); return; }
+      devSyncSel();
+      const cat = db.devCatalog || [], t = devType(), m = devModel();
+      const head = (label, extra) => `<div class="flex items-center justify-between gap-2"><span class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">${label}</span>${extra || ''}</div>`;
+      let html = `<div class="flex items-center justify-between gap-2"><span class="text-[11px] text-zinc-500">${cat.length ? 'Выберите тип и модель' : (isAdmin() ? 'Создайте тип устройства кнопкой +, например «Планшет»' : 'Шаблонов пока нет — введите название вручную')}</span>
+        ${isAdmin() && cat.length ? `<button type="button" onclick="devEdit=!devEdit; renderDevBuilder()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${devEdit ? 'bg-emerald-600 text-white' : 'border border-zinc-300 hover:bg-zinc-50'}">${devEdit ? 'Готово' : 'Удалить лишнее'}</button>` : ''}</div>`;
+      html += `<div class="space-y-1.5">${head('Тип', devPlus('devAddType()', 'Новый тип'))}<div class="flex flex-wrap gap-1.5">${cat.map(x => devChip(x.name, x.id === devSel.t, `devPick('t','${x.id}')`, `devDel('t','${x.id}')`)).join('')}${devChip('Без шаблона', devSel.t === '__free', "devPick('t','__free')")}</div></div>`;
+      if (t) {
+        html += `<div class="space-y-1.5">${head('Модель <span class="normal-case tracking-normal font-normal text-zinc-400">• ' + escH(t.name) + '</span>', devPlus('devAddModel()', 'Новая модель'))}<div class="flex flex-wrap gap-1.5">${(t.models || []).map(x => devChip(x.name, x.id === devSel.m, `devPick('m','${x.id}')`, `devDel('m','${x.id}')`)).join('') || '<span class="text-[11px] text-zinc-400">Моделей нет' + (isAdmin() ? ' — добавьте кнопкой +' : '') + '</span>'}</div></div>`;
+      }
+      if (m) {
+        html += `<div class="space-y-1.5">${head('Учёт')}<div class="flex flex-wrap gap-1.5">${Object.entries(DEV_ID_MODES).map(([k, l]) => isAdmin() ? devChip(l, m.idMode === k, `devSetMode('${k}')`) : (m.idMode === k ? devChip(l, true, '') : '')).join('')}</div></div>`;
+        (m.groups || []).forEach(g => {
+          html += `<div class="space-y-1.5">${head(escH(g.label) + (devEdit ? ` <button type="button" onclick="devDel('g','${g.id}')" class="ml-1 normal-case tracking-normal text-rose-600 font-semibold cursor-pointer">удалить</button>` : ''), devPlus(`devAddOption('${g.id}')`, 'Новый вариант'))}<div class="flex flex-wrap gap-1.5">${g.options.map(o => devChip(o, devSel.o[g.id] === o, `devPickOpt('${g.id}', ${escH(JSON.stringify(o))})`, `devDelOpt('${g.id}', ${escH(JSON.stringify(o))})`)).join('') || '<span class="text-[11px] text-zinc-400">Вариантов нет</span>'}</div></div>`;
+        });
+        if (isAdmin()) html += `<button type="button" onclick="devAddGroup()" class="px-2.5 py-1.5 rounded-lg border border-dashed border-zinc-300 hover:bg-zinc-50 text-[11px] font-semibold text-zinc-600 cursor-pointer">+ Характеристика (память, цвет…)</button>`;
+      }
+      box.innerHTML = html;
+      updateDevUi();
+    }
+    // Что показывать под справочником: название/штрихкод/кол-во или сканер IMEI / серийных номеров
+    function updateDevUi() {
+      const m = intakeCat === 'other' ? devModel() : null, mode = scanMode();
+      $('intake-imei-block').classList.toggle('hidden', !mode);
+      $('intake-simple-title-wrap').classList.toggle('hidden', !!m);
+      const qtyBox = $('intake-simple-qty').closest('.grid');
+      if (qtyBox) qtyBox.classList.toggle('hidden', !!(m && mode));
+      $('intake-allow-gift-wrap').classList.toggle('hidden', intakeCat === 'other');
+      $('intake-scan-label').textContent = mode === 'serial' ? 'Серийный номер' : 'Сканер IMEI';
+      const inp = $('intake-imei');
+      inp.placeholder = mode === 'serial' ? 'Отсканируйте или введите S/N и нажмите Enter' : 'Отсканируйте IMEI';
+      inp.inputMode = mode === 'serial' ? 'text' : 'numeric';
+      inp.classList.toggle('uppercase', mode === 'serial');
+      $('intake-imei-len').textContent = mode === 'serial' ? 'Enter — добавить' : `${inp.value.length} / 15`;
+      if (scannedUnits.length && scannedUnits.some(u => (mode === 'serial') !== !!u.sn)) { scannedUnits = []; }
+      renderScannedList();
+    }
+    function devPick(kind, id) { if (kind === 't') { devSel.t = id; devSel.m = ''; } else devSel.m = id; devSel.o = {}; scannedUnits = []; renderDevBuilder(); }
+    function devPickOpt(gid, v) { devSel.o[gid] = v; renderDevBuilder(); }
+    function devAsk(text, def) { const v = prompt(text, def || ''); return v && v.trim() ? v.trim().replace(/\s+/g, ' ') : ''; }
+    function devSave(msg) { persist(); if (msg) logEvent('stock', 'Справочник устройств', msg); renderDevBuilder(); }
+    function devAddType() {
+      const name = devAsk('Новый тип устройства (например: Планшет, Ноутбук, Часы):');
+      if (!name) return;
+      if (db.devCatalog.some(t => t.name.toLowerCase() === name.toLowerCase())) return notify('Такой тип уже есть', true);
+      const t = { id: uid('dt'), name, models: [] };
+      db.devCatalog.push(t); devSel = { t: t.id, m: '', o: {} };
+      devSave(`Добавлен тип «${name}»`);
+    }
+    function devAddModel() {
+      const t = devType(); if (!t) return;
+      const name = devAsk(`Новая модель в «${t.name}» (например: Redmi Pad 2, iPad 10):`);
+      if (!name) return;
+      if (t.models.some(m => m.name.toLowerCase() === name.toLowerCase())) return notify('Такая модель уже есть', true);
+      const prev = devModel();
+      // характеристики копируются с выбранной модели — лишнее можно удалить
+      const m = { id: uid('dm'), name, idMode: prev ? prev.idMode : 'serial', groups: prev ? prev.groups.map(g => ({ id: uid('dg'), label: g.label, options: g.options.slice() })) : [] };
+      t.models.push(m); devSel.m = m.id; devSel.o = {};
+      devSave(`${t.name}: добавлена модель «${name}»`);
+    }
+    function devAddGroup() {
+      const m = devModel(); if (!m) return;
+      const label = devAsk('Название характеристики (например: Память, Цвет, Связь):');
+      if (!label) return;
+      if (m.groups.some(g => g.label.toLowerCase() === label.toLowerCase())) return notify('Такая характеристика уже есть', true);
+      const opts = devAsk(`Варианты «${label}» через запятую (например: 64GB, 128GB, 256GB):`);
+      m.groups.push({ id: uid('dg'), label, options: opts ? [...new Set(opts.split(',').map(x => x.trim()).filter(Boolean))] : [] });
+      devSave(`${m.name}: добавлена характеристика «${label}»`);
+    }
+    function devAddOption(gid) {
+      const m = devModel(), g = m && m.groups.find(x => x.id === gid); if (!g) return;
+      const v = devAsk(`Новый вариант «${g.label}» для ${m.name} (можно несколько через запятую):`);
+      if (!v) return;
+      v.split(',').map(x => x.trim()).filter(Boolean).forEach(x => { if (!g.options.includes(x)) g.options.push(x); });
+      devSel.o[gid] = g.options[g.options.length - 1];
+      devSave(`${m.name}: «${g.label}» — добавлено ${v}`);
+    }
+    function devSetMode(mode) { const m = devModel(); if (!m || !isAdmin()) return; m.idMode = mode; scannedUnits = []; devSave(`${m.name}: учёт — ${DEV_ID_MODES[mode]}`); }
+    function devDel(kind, id) {
+      if (!isAdmin()) return;
+      const t = devType(), m = devModel();
+      if (kind === 't') { const x = db.devCatalog.find(y => y.id === id); if (!x || !confirm(`Удалить тип «${x.name}» со всеми моделями? Товары на складе не изменятся.`)) return; db.devCatalog = db.devCatalog.filter(y => y.id !== id); return devSave(`Удалён тип «${x.name}»`); }
+      if (kind === 'm' && t) { const x = t.models.find(y => y.id === id); if (!x || !confirm(`Удалить модель «${x.name}»?`)) return; t.models = t.models.filter(y => y.id !== id); return devSave(`${t.name}: удалена модель «${x.name}»`); }
+      if (kind === 'g' && m) { const x = m.groups.find(y => y.id === id); if (!x) return; m.groups = m.groups.filter(y => y.id !== id); return devSave(`${m.name}: удалена характеристика «${x.label}»`); }
+    }
+    function devDelOpt(gid, v) { const m = devModel(), g = m && m.groups.find(x => x.id === gid); if (!g) return; g.options = g.options.filter(x => x !== v); devSave(`${m.name}: удалён вариант «${v}»`); }
     function onIntakeBatteryInput() {
       const full = Number($('intake-battery').value) >= 100, w = $('intake-cycles-wrap');
       w.classList.toggle('hidden', !full); w.classList.toggle('inline-flex', full);
@@ -4184,6 +4333,7 @@
 
     /* ---------- Сканер IMEI ---------- */
     function onImeiInput(el) {
+      if (scanMode() === 'serial') { el.value = el.value.toUpperCase().replace(/\s+/g, ''); return; }
       const clean = el.value.replace(/\D/g, '').slice(0, 15);
       el.value = clean;
       const badge = $('intake-imei-len');
@@ -4204,7 +4354,18 @@
       if (st) return `уже на складе: ${st.title}`;
       return '';
     }
+    function addScannedSerial() {
+      const inp = $('intake-imei'), sn = inp.value.toUpperCase().replace(/\s+/g, '');
+      if (sn.length < 3) { beep(false); return imeiHint('Серийный номер слишком короткий', 'err'); }
+      const used = imeiInUse(sn) || (scannedUnits.some(u => u.serial === sn) ? 'уже в списке' : '') || (db.stock.some(x => x.qty > 0 && x.serial === sn) ? 'уже на складе' : '');
+      if (used) { beep(false); inp.select(); return imeiHint(`S/N ${escH(sn)} — ${escH(used)}`, 'err'); }
+      scannedUnits.push({ imei: sn, imei2: '', serial: sn, sn: true, open: false });
+      inp.value = ''; beep(true);
+      imeiHint(`✓ ${escH(sn)} добавлен. Следующий.`, 'ok');
+      renderScannedList(); inp.focus();
+    }
     function addScannedImei(force) {
+      if (scanMode() === 'serial') return addScannedSerial();
       const inp = $('intake-imei');
       const imei = force ? pendingBadImei : inp.value.replace(/\D/g, '');
       if (!imei) return;
@@ -4230,14 +4391,14 @@
       const box = $('intake-imei-list');
       $('intake-imei-count').textContent = scannedUnits.length;
       $('btn-clear-imeis').classList.toggle('hidden', !scannedUnits.length);
-      $('btn-add-line').textContent = intakeCat === 'iphone' ? `+ Добавить в накладную${scannedUnits.length ? ` (${scannedUnits.length} шт.)` : ''}` : '+ Добавить в накладную';
+      $('btn-add-line').textContent = scanMode() ? `+ Добавить в накладную${scannedUnits.length ? ` (${scannedUnits.length} шт.)` : ''}` : '+ Добавить в накладную';
       box.innerHTML = scannedUnits.map((u, i) => `
         <div class="imei-chip rounded-xl border border-zinc-200 bg-white">
           <div class="flex items-center gap-2 px-3 py-2">
             <span class="w-6 h-6 rounded-lg bg-zinc-100 text-[11px] font-bold text-zinc-600 flex items-center justify-center shrink-0">${i + 1}</span>
             <span class="font-mono text-[13px] font-semibold text-zinc-900 flex-1 truncate">${u.imei}</span>
-            ${luhnOk(u.imei) ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">OK</span>' : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">проверить</span>'}
-            <button onclick="toggleUnitExtra(${i})" class="text-[11px] px-2 py-1 rounded-lg hover:bg-zinc-100 text-zinc-600 font-semibold cursor-pointer">${u.imei2 || u.serial ? '✎ доп.' : '+ IMEI2 / S/N'}</button>
+            ${u.sn ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 font-semibold">S/N</span>' : luhnOk(u.imei) ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">OK</span>' : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">проверить</span>'}
+            ${u.sn ? '' : `<button onclick="toggleUnitExtra(${i})" class="text-[11px] px-2 py-1 rounded-lg hover:bg-zinc-100 text-zinc-600 font-semibold cursor-pointer">${u.imei2 || u.serial ? '✎ доп.' : '+ IMEI2 / S/N'}</button>`}
             <button onclick="removeScannedUnit(${i})" class="w-7 h-7 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer" aria-label="Удалить">✕</button>
           </div>
           ${u.open ? `<div class="grid grid-cols-2 gap-2 px-3 pb-2.5">
@@ -4250,7 +4411,7 @@
     function toggleUnitExtra(i) { scannedUnits[i].open = !scannedUnits[i].open; renderScannedList(); }
     function removeScannedUnit(i) { scannedUnits.splice(i, 1); renderScannedList(); }
     function clearScannedImeis() {
-      if (scannedUnits.length > 1 && !confirm(`Очистить список из ${scannedUnits.length} IMEI?`)) return;
+      if (scannedUnits.length > 1 && !confirm(`Очистить список из ${scannedUnits.length} шт.?`)) return;
       scannedUnits = [];
       renderScannedList();
     }
@@ -4277,6 +4438,19 @@
           sim: intakeSelected.simTypes || '', cost, retail, allowGift: false, photo: intakePhotoData
         };
       }
+      const dm = intakeCat === 'other' ? devModel() : null;
+      if (dm) {
+        const dt = devType();
+        const opts = (dm.groups || []).map(g => devSel.o[g.id]).filter(Boolean);
+        const unitMode = dm.idMode !== 'none';
+        return {
+          cat: 'other', title: [dm.name, ...opts].join(' ').replace(/\s+/g, ' ').trim(),
+          meta: [dt ? dt.name : 'Устройство', ...customExtras].join(' • '), cond: 'new', color: '', battery: 100, idMode: dm.idMode,
+          barcode: unitMode ? '' : ($('intake-simple-barcode').value || '').trim(),
+          qty: unitMode ? scannedUnits.length : Math.max(1, Math.floor(Number($('intake-simple-qty').value) || 1)),
+          cost, retail, allowGift: false, photo: intakePhotoData
+        };
+      }
       return {
         cat: intakeCat, title: ($('intake-simple-title').value || '').trim(),
         meta: [intakeCat === 'accessory' ? 'Аксессуар' : 'Устройство', ...customExtras].join(' • '),
@@ -4291,7 +4465,7 @@
       const box = $('intake-preview-card');
       if (!box) return;
       const o = buildCurrentLine();
-      const n = o.cat === 'iphone' ? scannedUnits.length : o.qty;
+      const n = scanMode() ? scannedUnits.length : o.qty;
       const [g1, g2] = colorToGradient(o);
       const existing = !o.photo && o.title ? modelPhotoFor({ ...o, photo: '' }) : '';
       if (existing) o.photo = existing;
@@ -4317,7 +4491,7 @@
           <div><div class="text-[10px] text-zinc-400 uppercase">Закуп</div><div class="font-bold text-zinc-700 num">${fmt(o.cost)}</div></div>
           <div><div class="text-[10px] text-zinc-400 uppercase">Витрина</div><div class="font-extrabold text-blue-700 num">${fmt(o.retail)}</div></div>
         </div>`;
-      $('btn-add-line').textContent = o.cat === 'iphone' ? `+ Добавить в накладную${scannedUnits.length ? ` (${scannedUnits.length} шт.)` : ''}` : `+ Добавить в накладную (${o.qty} шт.)`;
+      $('btn-add-line').textContent = scanMode() ? `+ Добавить в накладную${scannedUnits.length ? ` (${scannedUnits.length} шт.)` : ''}` : `+ Добавить в накладную (${o.qty} шт.)`;
     }
 
     function addLineToDoc() {
@@ -4331,21 +4505,23 @@
       if (o.retail <= 0) { $('intake-retail').focus(); return notify('Укажите цену продажи', true); }
       if (o.cost > 0 && o.retail < o.cost && !confirm(`Цена продажи (${fmt(o.retail)}) ниже закупа (${fmt(o.cost)}). Продолжить?`)) return;
       if (o.cost <= 0 && !confirm('Закупочная цена не указана (0 ₸). Прибыль по этому товару будет считаться неверно. Продолжить?')) return;
-      if (o.cat === 'iphone' && !scannedUnits.length) { $('intake-imei').focus(); return notify('Отсканируйте хотя бы один IMEI', true); }
+      const unitMode = !!scanMode();
+      if (unitMode && !scannedUnits.length) { $('intake-imei').focus(); return notify(scanMode() === 'serial' ? 'Добавьте хотя бы один серийный номер' : 'Отсканируйте хотя бы один IMEI', true); }
 
       const d = getActiveDraft(true);
       if (!d.supplierId) d.supplierId = $('doc-supplier').value;
       const same = d.lines.find(l => l.cat === o.cat && l.title === o.title && l.cond === o.cond && l.cost === o.cost && l.retail === o.retail && (l.battery || 100) === (o.battery || 100) && (l.barcode || '') === (o.barcode || '') && (l.meta === o.meta));
       o.photo = ''; // фото хранится у модели, а не в каждом телефоне
-      if (o.cat === 'iphone') {
+      if (unitMode) {
         const units = scannedUnits.map(u => ({ imei: u.imei, imei2: u.imei2 || '', serial: (u.serial || '').toUpperCase() }));
-        if (same) { same.units.push(...units); if (o.photo && !same.photo) same.photo = o.photo; }
+        delete o.qty;
+        if (same && isUnitLine(same)) { same.units.push(...units); if (o.photo && !same.photo) same.photo = o.photo; }
         else d.lines.push({ id: uid('ln'), ...o, units });
         scannedUnits = [];
         renderScannedList();
         imeiHint('Строка добавлена. Можно сканировать следующую модель.', 'ok');
       } else {
-        if (same) same.qty += o.qty;
+        if (same && !isUnitLine(same)) same.qty += o.qty;
         else d.lines.push({ id: uid('ln'), ...o });
         $('intake-simple-title').value = '';
         $('intake-simple-barcode').value = '';
@@ -4393,7 +4569,7 @@
               <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
                 <label class="text-zinc-400">Закуп<input type="number" value="${l.cost}" onchange="updateDocLine('${l.id}','cost',this.value)" class="mt-0.5 w-full px-2 py-1 text-xs font-semibold text-zinc-900 border border-zinc-200 rounded-lg num" /></label>
                 <label class="text-zinc-400">Продажа<input type="number" value="${l.retail}" onchange="updateDocLine('${l.id}','retail',this.value)" class="mt-0.5 w-full px-2 py-1 text-xs font-semibold text-zinc-900 border border-zinc-200 rounded-lg num" /></label>
-                ${l.cat === 'iphone'
+                ${isUnitLine(l)
                   ? `<div class="text-zinc-400">Кол-во<div class="mt-0.5 px-2 py-1 text-xs font-bold text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-lg num">${n} шт.</div></div>`
                   : `<label class="text-zinc-400">Кол-во<input type="number" min="1" value="${l.qty}" onchange="updateDocLine('${l.id}','qty',this.value)" class="mt-0.5 w-full px-2 py-1 text-xs font-bold text-zinc-900 border border-zinc-200 rounded-lg num" /></label>`}
               </div>
@@ -4404,7 +4580,7 @@
             </div>
             <button onclick="removeDocLine('${l.id}')" class="w-7 h-7 rounded-lg hover:bg-rose-50 text-rose-600 shrink-0 cursor-pointer" title="Удалить строку">✕</button>
           </div>
-          ${l.cat === 'iphone' ? `
+          ${isUnitLine(l) ? `
             <button onclick="toggleDocLine('${l.id}')" class="w-full px-3 py-1.5 bg-zinc-50 border-t border-zinc-100 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 text-left cursor-pointer">${open ? '▾ Скрыть IMEI' : `▸ Показать IMEI (${n})`}</button>
             ${open ? `<div class="px-3 py-2 space-y-1 bg-zinc-50/60">${l.units.map((u, ui) => `
               <div class="flex items-center gap-2 text-[11px]">
@@ -4521,7 +4697,7 @@
     function postDocObject(d) {
       // Возвращает текст ошибки или '' при успехе. Создаёт складские позиции.
       for (const l of d.lines) {
-        if (l.cat === 'iphone') {
+        if (isUnitLine(l)) {
           for (const u of l.units) {
             const st = db.stock.find(x => x.qty > 0 && (x.imei === u.imei || x.imei2 === u.imei));
             if (st) return `IMEI ${u.imei} уже числится на складе (${st.title})`;
@@ -4529,7 +4705,7 @@
         }
       }
       d.lines.forEach(l => {
-        if (l.cat === 'iphone') {
+        if (isUnitLine(l)) {
           l.units.forEach(u => {
             const item = makeStockItem(l, { imei: u.imei, imei2: u.imei2 || '', serial: u.serial || '', qty: 1 }, d);
             db.stock.unshift(item);
@@ -4570,7 +4746,7 @@
     }
     // Добавить строки черновика в существующую накладную дня (как перепроведение)
     function appendDraftToDoc(d, target) {
-      for (const l of d.lines) if (l.cat === 'iphone') for (const u of l.units) {
+      for (const l of d.lines) if (isUnitLine(l)) for (const u of l.units) {
         const st = db.stock.find(x => x.qty > 0 && (x.imei === u.imei || x.imei2 === u.imei));
         if (st) return { err: `IMEI ${u.imei} уже числится на складе (${st.title})` };
       }
@@ -4587,7 +4763,7 @@
       // какие позиции появились/пополнились — для печати ценников
       const touched = [];
       added.forEach(l => {
-        if (l.cat === 'iphone') l.units.forEach(u => u.stockId && touched.push(u.stockId));
+        if (isUnitLine(l)) l.units.forEach(u => u.stockId && touched.push(u.stockId));
         else if (l.stockId) { const st = db.stock.find(x => x.id === l.stockId); if (st) { st._addedQty = l.qty; touched.push(st.id); } }
       });
       db.docs = db.docs.filter(x => x.id !== d.id);
@@ -4633,7 +4809,7 @@
         db.supplierPayments.unshift({ id: uid('pay'), num: nextNum('pay', 'ОП-'), supplierId: d.supplierId, amount: d.paid, method: d.paidMethod, date: d.date || todayIso(), comment: `Оплата при приёмке ${d.num}`, docId: d.id, by: sessionUser.name, createdAt: nowStr(), status: 'ok' });
       }
       db.activeDraftId = null;
-      logEvent('stock', `Проведена накладная ${d.num}`, `Поставщик: ${supplierName(d.supplierId)}, ${t.units} шт. на ${fmt(t.cost)}, оплачено ${fmt(d.paid)}${d.extNumber ? ', вх. № ' + d.extNumber : ''}. ` + d.lines.map(l => `${l.title} ×${lineUnits(l)}${l.cat === 'iphone' ? ' [' + l.units.map(u => u.imei).join(', ') + ']' : ''}`).join('; '));
+      logEvent('stock', `Проведена накладная ${d.num}`, `Поставщик: ${supplierName(d.supplierId)}, ${t.units} шт. на ${fmt(t.cost)}, оплачено ${fmt(d.paid)}${d.extNumber ? ', вх. № ' + d.extNumber : ''}. ` + d.lines.map(l => `${l.title} ×${lineUnits(l)}${isUnitLine(l) ? ' [' + l.units.map(u => u.imei).join(', ') + ']' : ''}`).join('; '));
       scannedUnits = [];
       fillDocHeader();
       renderScannedList();
@@ -4656,6 +4832,9 @@
 
     /* ---------- Журнал документов ---------- */
     const DOC_TYPES = { purchase: 'Поступление', tradein: 'Trade-in', import: 'Импорт Excel' };
+    // Выкуп без зачёта в покупку — «Скупка»
+    function isBuyout(d) { return d && d.type === 'tradein' && d.payoutMode !== 'credit' && !d.creditSaleId; }
+    function docTypeName(d) { return isBuyout(d) ? 'Скупка' : (DOC_TYPES[d && d.type] || ''); }
     const DOC_STATUS = {
       draft: { t: 'Черновик', c: 'bg-amber-50 text-amber-700 border-amber-200' },
       posted: { t: 'Проведён', c: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -4670,7 +4849,7 @@
       const list = db.docs.filter(d => {
         if (d.status === 'draft' && !(d.lines || []).length) return false;
         if (st !== 'all' && d.status !== st) return false;
-        if (tp !== 'all' && d.type !== tp) return false;
+        if (tp === 'buyout' ? !isBuyout(d) : tp === 'tradein' ? (d.type !== 'tradein' || isBuyout(d)) : (tp !== 'all' && d.type !== tp)) return false;
         const dt = docDate(d);
         if (d.status !== 'draft' && (dt < from || dt > to)) return false;
         if (q) {
@@ -4705,7 +4884,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono font-bold text-sm text-zinc-900">${escH(d.num)}</span>
               <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${s.c}">${s.t}</span>
-              <span class="text-[11px] text-zinc-500">${DOC_TYPES[d.type] || ''} • ${isoToRu(docDate(d))}</span>
+              <span class="text-[11px] text-zinc-500">${docTypeName(d)} • ${isoToRu(docDate(d))}</span>
             </div>
             <div class="text-xs text-zinc-600 mt-0.5 truncate">${escH(docPartyName(d))}${d.extNumber ? ` • вх. № ${escH(d.extNumber)}` : ''}${d.comment ? ` • ${escH(d.comment)}` : ''}</div>
             <div class="text-[11px] text-zinc-400 truncate">${(d.lines || []).map(l => `${escH(l.title)} ×${lineUnits(l)}`).join(', ')}</div>
@@ -4773,7 +4952,7 @@
     function docCanCancel(d) {
       if (d.status !== 'posted') return 'Документ не проведён';
       for (const l of d.lines) {
-        if (l.cat === 'iphone') {
+        if (isUnitLine(l)) {
           for (const u of l.units) {
             const st = db.stock.find(x => x.id === u.stockId);
             if (!st || st.qty < 1) return `Устройство ${u.imei} уже продано или удалено`;
@@ -4791,7 +4970,7 @@
       const t = docTotals(d);
       const pays = db.supplierPayments.filter(p => p.docId === d.id);
       const cancelErr = docCanCancel(d);
-      openGenModal(`${modalHead(`${escH(d.num)} • ${DOC_TYPES[d.type] || ''}`, `${isoToRu(docDate(d))} • ${escH(docPartyName(d))}`)}
+      openGenModal(`${modalHead(`${escH(d.num)} • ${docTypeName(d)}`, `${isoToRu(docDate(d))} • ${escH(docPartyName(d))}`)}
         <div class="p-5 space-y-4">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-zinc-500">Статус</div><div class="font-bold mt-0.5">${DOC_STATUS[d.status].t}</div></div>
@@ -4805,7 +4984,7 @@
               <thead><tr class="bg-zinc-50 text-[10px] uppercase text-zinc-500 text-left"><th class="py-2 px-3">Товар</th><th class="py-2 px-3">IMEI / код</th><th class="py-2 px-3 text-center">Кол-во</th><th class="py-2 px-3 text-right">Закуп</th><th class="py-2 px-3 text-right">Сумма</th></tr></thead>
               <tbody class="divide-y divide-zinc-100">${d.lines.map(l => `<tr class="align-top">
                 <td class="py-2 px-3"><div class="font-semibold text-zinc-900">${escH(l.title)}</div><div class="text-[10px] text-zinc-500">${escH(l.meta)} • продажа ${fmt(l.retail)}</div></td>
-                <td class="py-2 px-3 font-mono text-[10px] text-zinc-600">${l.cat === 'iphone' ? l.units.map(u => escH(u.imei)).join('<br>') : escH(l.barcode || '—')}</td>
+                <td class="py-2 px-3 font-mono text-[10px] text-zinc-600">${isUnitLine(l) ? l.units.map(u => escH(u.imei)).join('<br>') : escH(l.barcode || '—')}</td>
                 <td class="py-2 px-3 text-center font-bold">${lineUnits(l)}</td>
                 <td class="py-2 px-3 text-right num">${fmt(l.cost)}</td>
                 <td class="py-2 px-3 text-right font-semibold num">${fmt(l.cost * lineUnits(l))}</td></tr>`).join('')}</tbody>
@@ -4827,7 +5006,7 @@
       if (err) return notify(err, true);
       openDiscardConfirm(`Отменить проведение ${d.num}? Товар (${docTotals(d).units} шт.) будет убран со склада, долг поставщику пересчитается.`, () => {
         d.lines.forEach(l => {
-          if (l.cat === 'iphone') {
+          if (isUnitLine(l)) {
             l.units.forEach(u => { db.stock = db.stock.filter(x => x.id !== u.stockId); u.stockId = null; });
           } else {
             const st = db.stock.find(x => x.id === l.stockId);
@@ -4862,17 +5041,17 @@
       const cfg = db.storefrontCfg;
       const sup = db.suppliers.find(s => s.id === d.supplierId);
       let n = 0;
-      const rows = d.lines.flatMap(l => l.cat === 'iphone'
+      const rows = d.lines.flatMap(l => isUnitLine(l)
         ? l.units.map(u => ({ title: l.title, meta: l.meta, code: [u.imei, u.imei2, u.serial ? 'S/N ' + u.serial : ''].filter(Boolean).join(' / '), qty: 1, cost: l.cost }))
         : [{ title: l.title, meta: l.meta, code: l.barcode || '—', qty: l.qty, cost: l.cost }]);
       $('doc-print-sheet').innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px">
           <div><div style="font-size:18px;font-weight:800">ПРИХОДНАЯ НАКЛАДНАЯ № ${escH(d.num)}</div>
-          <div style="font-size:11px;color:#444">${DOC_TYPES[d.type] || ''} от ${isoToRu(docDate(d))}${d.extNumber ? ` • вх. № поставщика: ${escH(d.extNumber)}` : ''}</div></div>
+          <div style="font-size:11px;color:#444">${docTypeName(d)} от ${isoToRu(docDate(d))}${d.extNumber ? ` • вх. № поставщика: ${escH(d.extNumber)}` : ''}</div></div>
           <div style="text-align:right;font-size:11px">${escH(cfg.brandName || '')}<br>${escH(cfg.address || '')}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11px"><tr>
-          <td style="border:1px solid #000;padding:6px;width:50%;vertical-align:top"><div style="font-size:9px;text-transform:uppercase;color:#555">Поставщик</div><b>${escH(d.type === 'tradein' ? (d.clientName || '') + ' (trade-in)' : supplierName(d.supplierId))}</b>${sup && sup.bin ? `<br>БИН/ИИН: ${escH(sup.bin)}` : ''}${sup && sup.phone ? `<br>Тел.: ${escH(sup.phone)}` : ''}${d.clientPhone ? `<br>Тел.: ${escH(d.clientPhone)}` : ''}</td>
+          <td style="border:1px solid #000;padding:6px;width:50%;vertical-align:top"><div style="font-size:9px;text-transform:uppercase;color:#555">Поставщик</div><b>${escH(d.type === 'tradein' ? (d.clientName || '') + (isBuyout(d) ? ' (скупка)' : ' (trade-in)') : supplierName(d.supplierId))}</b>${sup && sup.bin ? `<br>БИН/ИИН: ${escH(sup.bin)}` : ''}${sup && sup.phone ? `<br>Тел.: ${escH(sup.phone)}` : ''}${d.clientPhone ? `<br>Тел.: ${escH(d.clientPhone)}` : ''}</td>
           <td style="border:1px solid #000;padding:6px;vertical-align:top"><div style="font-size:9px;text-transform:uppercase;color:#555">Получатель</div><b>${escH(cfg.brandName || '')}</b><br>Принял: ${escH(d.postedBy || d.createdBy || '')}</td>
         </tr></table>
         <table style="width:100%;border-collapse:collapse;font-size:10.5px">
@@ -4913,7 +5092,7 @@
       if (!d) return;
       const items = [];
       d.lines.forEach(l => {
-        if (l.cat === 'iphone') l.units.forEach(u => { const st = db.stock.find(x => x.id === u.stockId); if (st) items.push(st); });
+        if (isUnitLine(l)) l.units.forEach(u => { const st = db.stock.find(x => x.id === u.stockId); if (st) items.push(st); });
         else { const st = db.stock.find(x => x.id === l.stockId); if (st) for (let i = 0; i < Math.min(l.qty, 100); i++) items.push(st); }
       });
       if (!items.length) return notify('Нет товаров для печати (всё продано или удалено)', true);
@@ -5109,7 +5288,7 @@
               <td class="py-2.5 pl-3">${icon(d)}</td>
               <td class="py-2.5 px-3 whitespace-nowrap num">${isoToRu(docDate(d))}</td>
               <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">${escH(d.num)}</td>
-              <td class="py-2.5 px-3 whitespace-nowrap">${DOC_TYPES[d.type] || ''}</td>
+              <td class="py-2.5 px-3 whitespace-nowrap">${docTypeName(d)}</td>
               <td class="py-2.5 px-3 max-w-[260px] truncate" title="${escH(docPartyName(d))}">${escH(docPartyName(d))}${d.extNumber ? ` <span class="text-zinc-400">• вх. ${escH(d.extNumber)}</span>` : ''}</td>
               <td class="py-2.5 px-3 text-right num whitespace-nowrap">${t.units}</td>
               <td class="py-2.5 px-3 text-right font-semibold num whitespace-nowrap">${fmt(t.cost)}</td>
@@ -5126,7 +5305,7 @@
     }
     function sortJournal(list) {
       const k = jrSort.key, dir = jrSort.dir;
-      const val = d => k === 'date' ? docDate(d) + String(d.num) : k === 'num' ? String(d.num) : k === 'type' ? (DOC_TYPES[d.type] || '') : k === 'party' ? docPartyName(d).toLowerCase() : k === 'units' ? docTotals(d).units : k === 'sum' ? docTotals(d).cost : 0;
+      const val = d => k === 'date' ? docDate(d) + String(d.num) : k === 'num' ? String(d.num) : k === 'type' ? docTypeName(d) : k === 'party' ? docPartyName(d).toLowerCase() : k === 'units' ? docTotals(d).units : k === 'sum' ? docTotals(d).cost : 0;
       return list.slice().sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
     }
 
@@ -5134,10 +5313,10 @@
     function docToRows(d) {
       const rows = [];
       (d.lines || []).forEach(l => {
-        if (l.cat === 'iphone') {
+        if (isUnitLine(l)) {
           (l.units || []).forEach(u => {
             const st = u.stockId ? db.stock.find(x => x.id === u.stockId) : null;
-            rows.push({ rid: uid('r'), kind: 'unit', cat: 'iphone', title: l.title, meta: l.meta, cond: l.cond, color: l.color || '', battery: l.battery || 100, sim: l.sim || '',
+            rows.push({ rid: uid('r'), kind: 'unit', cat: l.cat || 'iphone', idMode: l.idMode || '', title: l.title, meta: l.meta, cond: l.cond, color: l.color || '', battery: l.battery || 100, sim: l.sim || '',
               imei: u.imei, imei2: u.imei2 || '', serial: u.serial || '', qty: 1, cost: l.cost, retail: l.retail, allowGift: false, photo: l.photo || '',
               stockId: u.stockId || null, sold: d.status === 'posted' && (!st || st.qty < 1) });
           });
@@ -5154,9 +5333,9 @@
       const lines = [], groups = new Map();
       rows.forEach(r => {
         if (r.kind === 'unit') {
-          const key = ['iphone', r.title, r.meta, r.cond, r.color, r.battery, r.cost, r.retail].join('|');
+          const key = [r.cat || 'iphone', r.title, r.meta, r.cond, r.color, r.battery, r.cost, r.retail].join('|');
           let l = groups.get(key);
-          if (!l) { l = { id: uid('ln'), cat: 'iphone', title: r.title, meta: r.meta, cond: r.cond, color: r.color, battery: r.battery, sim: r.sim, cost: r.cost, retail: r.retail, allowGift: false, photo: r.photo, units: [] }; groups.set(key, l); lines.push(l); }
+          if (!l) { l = { id: uid('ln'), cat: r.cat || 'iphone', ...(r.idMode ? { idMode: r.idMode } : {}), title: r.title, meta: r.meta, cond: r.cond, color: r.color, battery: r.battery, sim: r.sim, cost: r.cost, retail: r.retail, allowGift: false, photo: r.photo, units: [] }; groups.set(key, l); lines.push(l); }
           l.units.push({ imei: r.imei, imei2: r.imei2, serial: r.serial, stockId: r.stockId || null });
         } else {
           const l = { id: r.lineId || uid('ln'), cat: r.cat, title: r.title, meta: r.meta, cond: r.cond, barcode: r.barcode, qty: r.qty, cost: r.cost, retail: r.retail, allowGift: r.allowGift, photo: r.photo, stockId: r.stockId || null };
@@ -5210,7 +5389,9 @@
           </div>
           <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">Номенклатура</div><input ${lock ? 'disabled' : ''} value="${escH(r.title)}" list="${r.kind === 'unit' ? 'nom-suggest-i' : 'nom-suggest-a'}" autocomplete="off" oninput="docEdRow(${i},'title',this.value)" onchange="docEdPickTitle(${i}, this.value)" placeholder="Начните вводить — подскажу" class="${cell} font-semibold text-zinc-900" /></div>
           <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">Характеристика</div><input ${lock ? 'disabled' : ''} value="${escH(r.meta)}" oninput="docEdRow(${i},'meta',this.value)" class="${cell}" /></div>
-          <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">${r.kind === 'unit' ? 'IMEI' : 'Штрихкод'}</div>${r.kind === 'unit'
+          <div><div class="sm:hidden text-[10px] text-zinc-400 mb-0.5">${r.kind === 'unit' ? (r.idMode === 'serial' ? 'Серийный №' : 'IMEI') : 'Штрихкод'}</div>${r.kind === 'unit' && r.idMode === 'serial'
+            ? `<input ${lock ? 'disabled' : ''} value="${escH(r.imei)}" oninput="this.value=this.value.toUpperCase(); docEdRow(${i},'imei',this.value); docEdRow(${i},'serial',this.value)" class="${cell} font-mono uppercase" />`
+            : r.kind === 'unit'
             ? `<input ${lock ? 'disabled' : ''} value="${escH(r.imei)}" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,15); docEdRow(${i},'imei',this.value)" class="${cell} font-mono ${r.imei.length === 15 && !luhnOk(r.imei) ? 'text-amber-700' : ''}" />`
             : `<input ${lock ? 'disabled' : ''} value="${escH(r.barcode)}" oninput="docEdRow(${i},'barcode',this.value)" class="${cell} font-mono" />`}</div>
           <div class="grid grid-cols-2 gap-2 sm:contents">
@@ -5228,7 +5409,7 @@
           <div class="px-4 sm:px-5 pt-4 pb-3 flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-base font-bold text-zinc-900">${DOC_TYPES[d.type] || 'Документ'} ${escH(d.num)}</h3>
+                <h3 class="text-base font-bold text-zinc-900">${docTypeName(d) || 'Документ'} ${escH(d.num)}</h3>
                 <span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold ${st.c}">${st.t}</span>
                 ${docEd.dirty ? '<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold">есть изменения</span>' : ''}
               </div>
@@ -5376,7 +5557,7 @@
         if (!r.title.trim()) return `Строка ${n}: укажите номенклатуру`;
         if (r.retail <= 0) return `Строка ${n}: укажите цену продажи`;
         if (r.kind === 'unit') {
-          if (!/^\d{15}$/.test(r.imei)) return `Строка ${n}: IMEI должен быть из 15 цифр`;
+          if (r.idMode === 'serial' ? String(r.imei || '').trim().length < 3 : !/^\d{15}$/.test(r.imei)) return r.idMode === 'serial' ? `Строка ${n}: укажите серийный номер` : `Строка ${n}: IMEI должен быть из 15 цифр`;
           if (seen.has(r.imei)) return `Строка ${n}: IMEI ${r.imei} повторяется в документе`;
           seen.add(r.imei);
           if ((post || d.status === 'posted') && db.stock.some(x => x.qty > 0 && (x.imei === r.imei || x.imei2 === r.imei) && !myStockIds.has(x.id))) return `Строка ${n}: IMEI ${r.imei} уже есть на складе`;
@@ -5442,9 +5623,9 @@
     // Перепроведение: применяем разницу между старой и новой версией документа к складу
     function applyDocEdit(d, newLines) {
       const oldUnits = new Map(), oldAcc = new Map();
-      d.lines.forEach(l => { if (l.cat === 'iphone') l.units.forEach(u => { if (u.stockId) oldUnits.set(u.stockId, { u, l }); }); else oldAcc.set(l.id, l); });
+      d.lines.forEach(l => { if (isUnitLine(l)) l.units.forEach(u => { if (u.stockId) oldUnits.set(u.stockId, { u, l }); }); else oldAcc.set(l.id, l); });
       const newUnitIds = new Set(), newAccIds = new Set();
-      newLines.forEach(l => { if (l.cat === 'iphone') l.units.forEach(u => { if (u.stockId) newUnitIds.add(u.stockId); }); else newAccIds.add(l.id); });
+      newLines.forEach(l => { if (isUnitLine(l)) l.units.forEach(u => { if (u.stockId) newUnitIds.add(u.stockId); }); else newAccIds.add(l.id); });
       // 1) проверки
       for (const [sid, { u }] of oldUnits) {
         if (!newUnitIds.has(sid)) { const st = db.stock.find(x => x.id === sid); if (!st || st.qty < 1) return `IMEI ${u.imei} уже продан — его нельзя убрать из накладной`; }
@@ -5460,7 +5641,7 @@
       let added = 0, removed = 0, changed = 0;
       for (const [sid, { u }] of oldUnits) if (!newUnitIds.has(sid)) { db.stock = db.stock.filter(x => x.id !== sid); removed++; log.push(`убран ${u.imei}`); }
       newLines.forEach(l => {
-        if (l.cat === 'iphone') {
+        if (isUnitLine(l)) {
           l.units.forEach(u => {
             if (u.stockId && oldUnits.has(u.stockId)) {
               const st = db.stock.find(x => x.id === u.stockId);
@@ -6053,9 +6234,10 @@
       const box = document.getElementById('pos-quick-list');
       box.innerHTML = '';
 
-      const available = db.stock.filter(x => x.qty > 0 && !x.defect && !(x.cat === 'iphone' && cart.some(c => c.stockId === x.id)) && (!q || x.title.toLowerCase().includes(q) || String(x.imei).toLowerCase().includes(q) || (x.imei2 || '').includes(q) || (x.sku || '').includes(q)));
-      // Сканер в кассе: точное совпадение IMEI/штрихкода — сразу в чек
-      const exact = q.length >= 8 && available.filter(x => x.imei === q || x.imei2 === q || x.sku === q);
+      const low = v => String(v || '').toLowerCase();
+      const available = db.stock.filter(x => x.qty > 0 && !x.defect && !cart.some(c => c.stockId === x.id && c.qty >= x.qty) && (!q || low(x.title).includes(q) || low(x.imei).includes(q) || low(x.imei2).includes(q) || low(x.serial).includes(q) || low(x.sku).includes(q)));
+      // Сканер в кассе: точное совпадение IMEI / серийного номера / штрихкода — сразу в чек
+      const exact = q.length >= 6 && available.filter(x => low(x.imei) === q || low(x.imei2) === q || low(x.sku) === q || (x.serial && low(x.serial) === q && x.cat !== 'iphone'));
       if (exact && exact.length === 1) {
         $('pos-search-input').value = '';
         addToCart(exact[0].id);
@@ -6677,7 +6859,7 @@
       const used = u.stock.length || u.lines.length || u.sales.length;
       const prices = [...new Set(inStock.map(x => x.retail))];
       const moves = [
-        ...u.lines.filter(({ d }) => d.status === 'posted').map(({ d, l }) => ({ date: docDate(d), t: `${DOC_TYPES[d.type] || 'Документ'} ${d.num}`, q: '+' + lineUnits(l), sum: lineUnits(l) * (l.cost || 0), open: `openDocEditor('${d.id}')` })),
+        ...u.lines.filter(({ d }) => d.status === 'posted').map(({ d, l }) => ({ date: docDate(d), t: `${docTypeName(d) || 'Документ'} ${d.num}`, q: '+' + lineUnits(l), sum: lineUnits(l) * (l.cost || 0), open: `openDocEditor('${d.id}')` })),
         ...u.sales.map(({ s, i }) => ({ date: s.isoDate || '', t: `Продажа ${s.num || s.id}`, q: '−' + i.qty, sum: i.lineTotal || 0, open: `openSaleView('${s.id}')` }))
       ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
       const inp = 'w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white disabled:bg-zinc-50 disabled:text-zinc-500';
@@ -6830,7 +7012,123 @@
       r.sales.filter(s => s.bankWithFee).forEach(s => { const m = /(Kaspi|Halyk|Home Credit)[^)+]*/.exec(s.payLabel || ''); const k = m ? m[0].trim() : 'Банк'; banks[k] = banks[k] || { n: 0, sum: 0 }; banks[k].n++; banks[k].sum += s.bankWithFee; });
       return banks;
     }
+    let rrEdit = false;
+    function rrSaleTotalsAdd(sale, diff) {
+      // diff > 0 — доплата, < 0 — уменьшение; наличными, если они есть в оплате, иначе через банк
+      sale.baseTotal = sale.items.reduce((a, i) => a + (i.isGift ? 0 : (i.lineTotal || 0)), 0);
+      sale.totalPaid = Math.max(0, (sale.totalPaid || 0) + diff);
+      if (sale.payMode === 'bank') sale.bankWithFee = Math.max(0, (sale.bankWithFee || 0) + diff);
+      else if ((sale.cashPaid || 0) + diff >= 0 || !sale.bankWithFee) sale.cashPaid = (sale.cashPaid || 0) + diff;
+      else { const rest = (sale.cashPaid || 0) + diff; sale.cashPaid = 0; sale.bankWithFee = Math.max(0, sale.bankWithFee + rest); }
+      if (sale.bankWithFee != null) sale.bankFeeAmount = Math.round((sale.bankWithFee || 0) * (sale.bankCommPct || 0) / 100);
+      sale.totalCost = sale.items.reduce((a, i) => a + (i.cost || 0) * i.qty, 0);
+      sale.correctedAt = nowStr();
+    }
+    function rrLog(sale, text) {
+      sale.corrections = sale.corrections || [];
+      sale.corrections.push({ at: nowStr(), by: sessionUser.name, reason: 'Правка отчёта о розничных продажах', text });
+      logEvent('sales', `Правка отчёта: чек ${sale.num || sale.id}`, text + `. Изменил: ${sessionUser.name}`);
+    }
+    function rrSetPrice(saleId, idx, val, iso) {
+      if (!isAdmin()) return;
+      const sale = db.sales.find(s => s.id === saleId), it = sale && sale.items[idx];
+      if (!it) return;
+      if (it.returnedQty) return notify('По позиции был возврат — цену менять нельзя', true);
+      const price = Math.max(0, Math.round(Number(val) || 0)), newLine = price * it.qty, diff = newLine - (it.lineTotal || 0);
+      if (!diff) return;
+      const old = it.lineTotal || 0;
+      it.lineTotal = newLine; it.isGift = price === 0 && it.isGift;
+      rrSaleTotalsAdd(sale, diff);
+      rrLog(sale, `${it.title}: сумма ${fmt(old)} → ${fmt(newLine)}`);
+      persist(); notify('Цена изменена'); openRetailReport(iso, 'goods');
+    }
+    function rrRemoveItem(saleId, idx, iso) {
+      if (!isAdmin()) return;
+      const sale = db.sales.find(s => s.id === saleId), it = sale && sale.items[idx];
+      if (!it) return;
+      if (it.returnedQty) return notify('По позиции был возврат — убрать нельзя', true);
+      if (sale.items.length === 1 && sale.tradeInCredit) return notify('В чеке зачёт trade-in — замените товар, а не удаляйте', true);
+      if (!confirm(`Убрать «${it.title}» ×${it.qty} из чека ${sale.num || ''}? Товар вернётся на склад.`)) return;
+      const paid = salePaidLines(sale)[idx] || 0;
+      const st = db.stock.find(x => x.id === it.stockId);
+      if (st) st.qty += it.qty;
+      else db.stock.unshift({ id: uid('s'), cat: it.cat, nomId: it.nomId, title: it.title, meta: 'Возвращён при правке отчёта', cond: it.cond, color: '', battery: it.battery || 100, imei: it.imei, imei2: it.imei2 || '', serial: it.serial || '', qty: it.qty, cost: it.cost || 0, retail: Math.round((it.lineTotal || 0) / it.qty) || 0, allowGift: false, photo: '', addedAt: nowStr(), addedBy: sessionUser.name, ts: Date.now() });
+      sale.items.splice(idx, 1);
+      if (!sale.items.length) {
+        db.sales = db.sales.filter(s => s.id !== sale.id);
+        logEvent('sales', `Правка отчёта: чек ${sale.num || sale.id} удалён`, `${it.title} ×${it.qty} возвращён на склад, сумма ${fmt(paid)}. Изменил: ${sessionUser.name}`);
+      } else {
+        rrSaleTotalsAdd(sale, -paid);
+        rrLog(sale, `Убрано: ${it.title} ×${it.qty} (${fmt(paid)}), возвращено на склад`);
+      }
+      persist(); notify('Позиция убрана, склад пересчитан'); openRetailReport(iso, 'goods');
+    }
+    let rrAdd = null;
+    function rrOpenAdd(iso) {
+      if (!isAdmin()) return;
+      rrAdd = { iso, saleId: 'new', q: '', stockId: '', qty: 1, price: 0 };
+      rrRenderAdd();
+    }
+    function rrRenderAdd() {
+      const a = rrAdd, r = retailReport(a.iso);
+      const q = a.q.toLowerCase().trim();
+      const cands = q ? db.stock.filter(x => x.qty > 0 && !x.defect && [x.title, x.imei, x.serial, x.imei2].join(' ').toLowerCase().includes(q)).slice(0, 30) : [];
+      const sel = db.stock.find(x => x.id === a.stockId);
+      const inp = 'w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white';
+      openGenModal(`${modalHead('Добавить товар в отчёт', 'Отчёт ' + escH(r.num) + ' от ' + isoToRu(a.iso))}
+        <div class="p-5 space-y-3 text-xs">
+          <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Чек</span>
+            <select onchange="rrAdd.saleId=this.value" class="${inp}"><option value="new">Новый чек (наличные)</option>${r.sales.map(s => `<option value="${s.id}" ${a.saleId === s.id ? 'selected' : ''}>${escH(s.num || s.id)} • ${escH((s.date || '').split(' ')[1] || '')} • ${escH(s.clientName || '')}</option>`).join('')}</select></label>
+          <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Товар со склада</span>
+            <input id="rr-add-q" value="${escH(a.q)}" oninput="rrAdd.q=this.value; rrRenderAddList()" placeholder="Модель, IMEI или штрихкод" class="${inp}" /></label>
+          <div id="rr-add-list" class="max-h-56 overflow-y-auto border border-zinc-200 rounded-xl divide-y divide-zinc-100 ${cands.length || sel ? '' : 'hidden'}">${rrAddListHtml(cands)}</div>
+          ${sel ? `<div class="grid grid-cols-2 gap-2.5">
+            <label><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Кол-во (в наличии ${sel.qty})</span><input type="number" min="1" max="${sel.qty}" value="${a.qty}" ${seisUnitLine(l) ? 'disabled' : ''} oninput="rrAdd.qty=Math.max(1, Math.min(${sel.qty}, +this.value||1))" class="${inp} num" /></label>
+            <label><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Цена за 1 шт. (₸)</span><input type="number" min="0" value="${a.price}" oninput="rrAdd.price=Math.max(0, +this.value||0)" class="${inp} font-bold num" /></label>
+          </div>` : ''}
+          <div class="flex justify-end gap-2 pt-1">
+            <button onclick="openRetailReport('${a.iso}', 'goods')" class="px-4 py-2 rounded-xl border border-zinc-300 font-semibold cursor-pointer">Отмена</button>
+            <button onclick="rrSaveAdd()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white font-bold cursor-pointer">Добавить</button>
+          </div>
+        </div>`);
+      setTimeout(() => { const el = $('rr-add-q'); if (el && !sel) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 50);
+    }
+    function rrAddListHtml(cands) {
+      const a = rrAdd, sel = db.stock.find(x => x.id === a.stockId);
+      const list = sel && !cands.includes(sel) ? [sel, ...cands] : cands;
+      return list.map(x => `<button onclick="rrAdd.stockId='${x.id}'; rrAdd.price=${x.retail || 0}; rrAdd.qty=1; rrRenderAdd()" class="w-full text-left px-3 py-2 flex justify-between gap-2 cursor-pointer ${x.id === a.stockId ? 'bg-blue-50' : 'hover:bg-zinc-50'}"><span class="min-w-0"><span class="block font-semibold text-zinc-900 truncate">${escH(x.title)}</span><span class="block text-[10px] font-mono text-zinc-500 truncate">${escH(x.imei || '')} • ост. ${x.qty}</span></span><span class="num whitespace-nowrap">${fmt(x.retail)}</span></button>`).join('');
+    }
+    function rrRenderAddList() {
+      const q = rrAdd.q.toLowerCase().trim();
+      const cands = q ? db.stock.filter(x => x.qty > 0 && !x.defect && [x.title, x.imei, x.serial, x.imei2].join(' ').toLowerCase().includes(q)).slice(0, 30) : [];
+      const box = $('rr-add-list'); box.innerHTML = rrAddListHtml(cands); box.classList.toggle('hidden', !box.innerHTML);
+    }
+    function rrSaveAdd() {
+      const a = rrAdd, st = db.stock.find(x => x.id === a.stockId);
+      if (!st) return notify('Выберите товар со склада', true);
+      const qty = st.cat === 'iphone' ? 1 : Math.max(1, Math.min(st.qty, a.qty));
+      if (st.qty < qty) return notify('На складе недостаточно товара', true);
+      const item = { stockId: st.id, nomId: st.nomId, title: st.title, imei: st.imei, imei2: st.imei2 || '', serial: st.serial || '', cat: st.cat, cond: st.cond, battery: st.battery || 100, qty, returnedQty: 0, cost: st.cost || 0, isGift: false, lineTotal: a.price * qty };
+      st.qty -= qty;
+      let sale = a.saleId !== 'new' && db.sales.find(s => s.id === a.saleId);
+      if (sale) {
+        sale.items.push(item);
+        rrSaleTotalsAdd(sale, item.lineTotal);
+        rrLog(sale, `Добавлено: ${item.title} ×${qty} на ${fmt(item.lineTotal)}`);
+      } else {
+        const t = new Date().toLocaleTimeString('ru-RU');
+        sale = { id: uid('chk'), num: (() => { let n; do { n = nextNum('chk', 'CHK-'); } while (db.sales.some(x => x.num === n)); return n; })(), date: isoToRu(a.iso) + ' ' + t, isoDate: a.iso, shiftOpenedAt: '',
+          sellerId: sessionUser.id, sellerName: sessionUser.name, clientName: 'Розничный покупатель', clientPhone: '', payMode: 'cash', payLabel: 'Нал / Перевод',
+          baseTotal: item.lineTotal, cashPaid: item.lineTotal, bankWithFee: 0, bankFeeAmount: 0, bankCommPct: 0, totalCost: (item.cost || 0) * qty, totalPaid: item.lineTotal, tradeInCredit: 0, tradeInDocId: '', items: [item],
+          addedByReport: true, corrections: [] };
+        db.sales.unshift(sale);
+        rrLog(sale, `Чек создан при правке отчёта: ${item.title} ×${qty} на ${fmt(item.lineTotal)}`);
+      }
+      persist(); notify('Товар добавлен в отчёт');
+      const iso = a.iso; rrAdd = null; openRetailReport(iso, 'goods');
+    }
     function openRetailReport(iso, tab) {
+      if (tab !== 'goods' || !isAdmin()) rrEdit = rrEdit && tab === 'goods';
       rrTab = tab || 'goods';
       const r = retailReport(iso), goods = rrGoodsRows(r), banks = rrBanks(r);
       const brand = db.storefrontCfg.brandName || 'Магазин';
@@ -6844,6 +7142,18 @@
       if (rrTab === 'goods') body = table(`<th class="${th} w-8">N</th><th class="${th}">Номенклатура</th><th class="${th}">Характеристика</th><th class="${th} text-right">Количество</th><th class="${th}">Ед.</th><th class="${th} text-right">Цена</th><th class="${th} text-right">Сумма</th>`,
         goods.map((g, i) => `<tr><td class="${td} text-zinc-400">${i + 1}</td><td class="${td} font-semibold text-zinc-900">${escH(g.title)}${g.code ? `<div class="text-[10px] font-mono font-normal text-zinc-400">${escH(g.code)}</div>` : ''}</td><td class="${td} text-zinc-600">${escH(g.ch)}</td><td class="${td} text-right num">${g.qty.toLocaleString('ru-RU', { minimumFractionDigits: 3 })}</td><td class="${td} text-zinc-500">шт</td><td class="${td} text-right num whitespace-nowrap">${fmt(g.price)}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(g.sum)}</td></tr>`).join(''),
         `<td colspan="6" class="${td} text-right font-semibold">Итого:</td><td class="${td} text-right font-bold num whitespace-nowrap">${fmt(r.revenue)}</td>`);
+      if (rrTab === 'goods' && rrEdit && isAdmin()) {
+        const rows = r.sales.flatMap(s => { const pl = salePaidLines(s); return s.items.map((it, i) => ({ s, it, i, paid: pl[i] })); });
+        body = rows.length ? table(`<th class="${th}">Чек</th><th class="${th}">Товар</th><th class="${th} text-right">Кол-во</th><th class="${th} text-right">Цена</th><th class="${th} text-right">Сумма</th><th class="${th}"></th>`,
+          rows.map(({ s, it, i, paid }) => { const lock = !!it.returnedQty; const price = Math.round((it.lineTotal || 0) / (it.qty || 1)); return `<tr>
+            <td class="${td} font-mono whitespace-nowrap">${escH(s.num || s.id)}<div class="text-[10px] text-zinc-400 font-sans">${escH((s.date || '').split(' ')[1] || '')}${s.payMode !== 'cash' ? ' • ' + escH(payShort(s)) : ''}</div></td>
+            <td class="${td}"><div class="font-semibold text-zinc-900">${escH(it.title)}</div><div class="text-[10px] font-mono text-zinc-400">${escH(it.imei || '')}${lock ? ' <span class="font-sans text-rose-600">возврат</span>' : ''}</div></td>
+            <td class="${td} text-right num">${it.qty}</td>
+            <td class="${td} text-right"><input type="number" min="0" value="${price}" ${lock ? 'disabled' : ''} onchange="rrSetPrice('${s.id}', ${i}, this.value, '${iso}')" class="w-24 px-2 py-1 border border-zinc-300 rounded-lg text-right font-semibold num" /></td>
+            <td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(paid)}</td>
+            <td class="${td} whitespace-nowrap text-right">${lock ? '' : `<button onclick="closeGenModal(); openFixSale('${s.id}')" class="px-2 py-1 rounded-lg border border-zinc-300 text-[11px] font-semibold cursor-pointer">Заменить</button> <button onclick="rrRemoveItem('${s.id}', ${i}, '${iso}')" class="px-2 py-1 rounded-lg border border-rose-200 text-rose-700 text-[11px] font-semibold cursor-pointer">Убрать</button>`}</td></tr>`; }).join(''),
+          `<td colspan="4" class="${td} text-right font-semibold">Итого:</td><td class="${td} text-right font-bold num whitespace-nowrap">${fmt(r.revenue)}</td><td></td>`) : empty('Продаж нет');
+      }
       if (rrTab === 'returns') body = r.rets.length ? table(`<th class="${th}">Номер</th><th class="${th}">Чек</th><th class="${th}">Товары</th><th class="${th}">Причина</th><th class="${th} text-right">Сумма</th>`,
         r.rets.map(x => `<tr><td class="${td} font-mono">${escH(x.num || '')}</td><td class="${td} font-mono">${escH(x.saleNum || '')}</td><td class="${td}">${escH(x.itemsSummary)}</td><td class="${td} text-zinc-600">${escH(x.reason)}</td><td class="${td} text-right font-semibold text-rose-700 num whitespace-nowrap">${fmt(x.refundAmount)}</td></tr>`).join('')) : empty('Возвратов нет');
       if (rrTab === 'cash') { const cs = r.sales.filter(s => s.cashPaid); body = cs.length ? table(`<th class="${th}">Время</th><th class="${th}">Чек</th><th class="${th}">Клиент</th><th class="${th} text-right">Сумма</th>`,
@@ -6861,7 +7171,9 @@
             <h3 class="text-base font-bold text-zinc-900">Отчёт о розничных продажах ${r.num} от ${escH(r.last)}</h3>
             <button onclick="closeGenModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 shrink-0 cursor-pointer">✕</button>
           </div>
-          <div class="flex gap-2 mt-3"><button onclick="printRetailReport('${iso}')" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Печать</button></div>
+          <div class="flex flex-wrap gap-2 mt-3"><button onclick="printRetailReport('${iso}')" class="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Печать</button>
+            ${isAdmin() ? (rrEdit ? `<button onclick="rrOpenAdd('${iso}')" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">+ Добавить товар</button><button onclick="rrEdit=false; openRetailReport('${iso}', 'goods')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">Готово</button>` : `<button onclick="rrEdit=true; openRetailReport('${iso}', 'goods')" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Изменить</button>`) : ''}</div>
+          ${rrEdit && isAdmin() ? '<div class="mt-2 text-[11px] text-zinc-500">Изменения сразу меняют чеки, склад и выручку. Всё записывается в журнал событий.</div>' : ''}
         </div>
         <div class="p-5 space-y-4">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -7978,7 +8290,7 @@
         if (item.cat === 'iphone') {
           warranty = item.cond === 'new' ? '12 ай / 12 мес.' : '3 ай / 3 мес. (Б/У)';
         }
-        const codes = [item.imei, item.imei2 ? `IMEI2: ${item.imei2}` : '', item.serial ? `S/N: ${item.serial}` : ''].filter(Boolean).map(escH).join('<br/>');
+        const codes = [item.serial && item.serial === item.imei ? '' : item.imei, item.imei2 ? `IMEI2: ${item.imei2}` : '', item.serial ? `S/N: ${item.serial}` : ''].filter(Boolean).map(escH).join('<br/>');
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="border border-black py-1.5 px-2 text-center">${escH(index + 1)}</td>
@@ -8637,7 +8949,7 @@
       item.source = 'trade-in';
       if (tiPhotoData) item.photo = tiPhotoData; // реальное фото именно этого телефона
       ensureSku(item);
-      logEvent('stock', `Приёмка trade-in ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}`);
+      logEvent('stock', `${credit ? 'Приёмка trade-in' : 'Скупка'} ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}`);
       const client = { fio: g('ti-fio'), phone: g('ti-phone') };
       ['ti-retail', 'ti-imei', 'ti-imei2', 'ti-serial', 'ti-color', 'ti-fio', 'ti-phone', 'ti-cycles', 'ti-sim-label'].forEach(i => document.getElementById(i).value = '');
       tiPhotoData = ''; document.getElementById('ti-photo-thumb').innerHTML = 'нет фото';
