@@ -5762,7 +5762,10 @@
         const top = db.suppliers.map(s => ({ s, d: supplierBalance(s.id).debt })).filter(x => x.d > 0).sort((a, b) => b.d - a.d)[0];
         alerts.push({ c: 'rose', t: `Долг поставщикам ${fmt(debt)}`, s: top ? `больше всего: ${top.s.name} — ${fmt(top.d)}` : '', a: "openSection('intake'); switchIntakeTab('suppliers')" });
       }
-      const low = db.stock.filter(x => x.cat !== 'iphone' && x.qty > 0 && x.qty <= 2);
+      // Только аксессуары, остаток по названию (несколько партий одного товара складываем)
+      const accQty = new Map();
+      db.stock.filter(x => x.cat === 'accessory' && !x.defect && x.qty > 0).forEach(x => { const k = x.title.toLowerCase(); const a = accQty.get(k) || { title: x.title, qty: 0 }; a.qty += x.qty; accQty.set(k, a); });
+      const low = [...accQty.values()].filter(x => x.qty <= 2);
       if (low.length) alerts.push({ c: 'amber', t: `Заканчивается ${low.length} ${plural(low.length, 'аксессуар', 'аксессуара', 'аксессуаров')}`, s: low.slice(0, 3).map(x => `${x.title} (${x.qty})`).join(', '), a: "openSection('stock')" });
       const openShifts = Object.keys(db.shifts || {}).map(id => db.users.find(u => u.id === id)).filter(Boolean);
       if (openShifts.length) alerts.push({ c: 'emerald', t: `Открытые смены: ${openShifts.length}`, s: openShifts.map(u => `${u.name} (с ${(db.shifts[u.id].openedAt || '').split(' ')[1] || ''})`).join(', '), a: '' });
