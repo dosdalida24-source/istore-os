@@ -8628,6 +8628,26 @@
     function cyclesWord(n) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? 'циклов' : d === 1 ? 'цикл' : d >= 2 && d <= 4 ? 'цикла' : 'циклов'; }
     function cyclesOf(it) { const m = /(\d+)\s*цикл/i.exec(it && it.meta || ''); return m ? +m[1] : null; }
     function usedCondStr(bat, cycles) { return `Б/У, АКБ ${bat}%` + (bat >= 100 && cycles != null && cycles !== '' ? `, ${+cycles} ${cyclesWord(+cycles)}` : ''); }
+    // Устройство из справочника: «Redmi Pad 2» крупно, характеристики и S/N — строкой ниже
+    function devLabelParts(it) {
+      const title = (it.title || '').trim(), low = title.toLowerCase();
+      let best = null, type = null;
+      (db.devCatalog || []).forEach(t => (t.models || []).forEach(m => {
+        const n = m.name.toLowerCase();
+        if ((low === n || low.startsWith(n + ' ')) && (!best || m.name.length > best.name.length)) { best = m; type = t; }
+      }));
+      if (!best) return null;
+      const rest = title.slice(best.name.length).trim();
+      const opts = [];
+      let left = ' ' + rest + ' ';
+      (best.groups || []).forEach(g => {
+        const o = g.options.slice().sort((a, b) => b.length - a.length).find(x => left.toLowerCase().includes(' ' + x.toLowerCase() + ' '));
+        if (o) { opts.push(o); left = left.replace(new RegExp(' ' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ', 'i'), ' '); }
+      });
+      if (left.trim()) opts.push(left.trim());
+      const sn = it.serial || (best.idMode === 'imei' && it.imei && it.imei !== '—' ? it.imei : '');
+      return { model: best.name, type: type.name, spec: [...opts, sn ? (best.idMode === 'imei' ? 'IMEI ' : 'S/N ') + sn : ''].filter(Boolean).join(' · ') || type.name };
+    }
     function labelParts(it) {
       const used = it.cond === 'used';
       let t = (it.title || '').trim();
@@ -8639,7 +8659,9 @@
       const metaParts = (it.meta || '').split(' • ').map(x => x.trim()).filter(Boolean);
       const sim = metaParts.find(x => /sim/i.test(x)) || '';
       const cyc = cyclesOf(it);
-      const spec = it.cat === 'iphone'
+      const dev = it.cat === 'other' ? devLabelParts(it) : null;
+      if (dev) { t = dev.model; }
+      const spec = dev ? dev.spec : it.cat === 'iphone'
         ? [storage, color, sim, used && cyc != null ? cyc + ' ' + cyclesWord(cyc) : ''].filter(Boolean).join(' · ')
         : metaParts.filter(x => !/^(аксессуар|устройство|новый|импорт excel)$/i.test(x)).join(' · ');
       const tag = it.cat === 'iphone' ? (used ? `USED${it.battery ? ' · ' + it.battery + '%' : ''}` : 'NEW') : (it.cat === 'other' ? (used ? 'USED' : 'NEW') : '');
@@ -8656,7 +8678,7 @@
         const simPart = (it.meta || '').split(' • ')[0];
         const sim = /sim/i.test(simPart) ? simPart : '';
         const cy = cyclesOf(it);
-        const sub = it.cat === 'iphone' ? ([it.color, P.used && it.battery ? it.battery + '%' : '', P.used && cy != null ? cy + ' ' + cyclesWord(cy) : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim() : (it.meta || '');
+        const sub = it.cat === 'other' && devLabelParts(it) ? P.spec : it.cat === 'iphone' ? ([it.color, P.used && it.battery ? it.battery + '%' : '', P.used && cy != null ? cy + ' ' + cyclesWord(cy) : ''].filter(Boolean).join(' ') + (sim ? ` (${sim})` : '')).trim() : (it.meta || '');
         return `<div class="lb t-cls"><div class="br">${escH(brand)}</div><div>${escH((P.used ? 'USED ' : '') + t.toUpperCase())}</div><div class="sb">${escH(sub)}</div><div class="pr">${P.price} ТГ</div><div>${eanImg(sku)}<div class="dg">${sku}</div></div></div>`;
       }
       if (style === 'con') {
