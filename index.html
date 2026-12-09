@@ -350,6 +350,7 @@
           <button onclick="filterStoreCat('pro')" id="sf-cat-pro" class="sf-chip shrink-0 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">Pro / Pro Max</button>
           <button onclick="filterStoreCat('new')" id="sf-cat-new" class="sf-chip shrink-0 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">Новые</button>
           <button onclick="filterStoreCat('used')" id="sf-cat-used" class="sf-chip shrink-0 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">Б/У с гарантией</button>
+          <span id="sf-cats-dev" class="contents"></span>
           <button onclick="filterStoreCat('accessory')" id="sf-cat-accessory" class="sf-chip shrink-0 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">Аксессуары</button>
         </div>
         <div id="store-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"></div>
@@ -1753,7 +1754,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261209182029';
+    const BUILD_ID = '20261209192513';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -3213,6 +3214,7 @@
       </div>`;
     }
 
+    function devTypeOf(x) { return ((x.meta || '').split(' • ')[0] || '').trim() || 'Устройство'; }
     function filterStoreCat(cat) {
       storeFilterCat = cat;
       document.querySelectorAll('[id^="sf-cat-"]').forEach(b => b.classList.toggle('active', b.id === 'sf-cat-' + cat));
@@ -3223,7 +3225,8 @@
       // Одинаковые модели (по названию + состоянию) показываем одной карточкой
       const groups = new Map();
       db.stock.filter(x => x.qty > 0 && !x.defect).forEach(x => {
-        const key = [x.cat, x.title, x.cond, x.cat === 'iphone' ? (x.cond === 'used' ? x.id : '') : x.id].join('|');
+        // Б/У iPhone — каждый отдельно (у каждого своя АКБ), остальное — одной карточкой на модель
+        const key = [x.cat, x.title.toLowerCase(), x.cond, x.cond === 'used' ? x.id : ''].join('|');
         // вариант внутри модели: тип SIM (у каждого своё наличие и цена)
         const sim = x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : '';
         let g = groups.get(key);
@@ -3279,12 +3282,18 @@
       const all = storefrontItems();
       $('sf-stat-count').textContent = all.reduce((s, x) => s + x.qty, 0);
 
+      // Разделы витрины по типам устройств из справочника (Планшеты, Ноутбуки…)
+      const devTypes = [...new Set(all.filter(x => x.cat === 'other').map(devTypeOf))];
+      if (storeFilterCat.startsWith('dev:') && !devTypes.includes(storeFilterCat.slice(4))) storeFilterCat = 'all';
+      $('sf-cats-dev').innerHTML = devTypes.map(t => `<button data-t="${escH(t)}" onclick="filterStoreCat('dev:' + this.dataset.t)" id="sf-cat-dev:${escH(t)}" class="sf-chip shrink-0 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${storeFilterCat === 'dev:' + t ? 'active' : ''}">${escH(t === 'Устройство' ? 'Другие устройства' : t)}</button>`).join('');
+      document.querySelectorAll('[id^="sf-cat-"]').forEach(b => b.classList.toggle('active', b.id === 'sf-cat-' + storeFilterCat));
       let items = all.filter(x => {
         if (storeFilterCat === 'iphone' && x.cat !== 'iphone') return false;
         if (storeFilterCat === 'pro' && !/pro/i.test(x.title)) return false;
         if (storeFilterCat === 'new' && !(x.cat === 'iphone' && x.cond === 'new')) return false;
         if (storeFilterCat === 'used' && x.cond !== 'used') return false;
         if (storeFilterCat === 'accessory' && x.cat !== 'accessory') return false;
+        if (storeFilterCat.startsWith('dev:') && !(x.cat === 'other' && devTypeOf(x) === storeFilterCat.slice(4))) return false;
         if (q && !(x.title + ' ' + (x.meta || '')).toLowerCase().includes(q)) return false;
         return true;
       });
@@ -3303,7 +3312,7 @@
       grid.innerHTML = '';
       grid.classList.add('stagger');
       items.forEach(item => {
-        const badge = item.cat === 'iphone' ? (item.cond === 'new' ? 'Новый • 12 мес.' : `Б/У${item.battery ? ' • АКБ ' + item.battery + '%' : ''} • 3 мес.`) : item.cat === 'accessory' ? 'Аксессуар' : 'Устройство';
+        const badge = item.cat === 'iphone' ? (item.cond === 'new' ? 'Новый • 12 мес.' : `Б/У${item.battery ? ' • АКБ ' + item.battery + '%' : ''} • 3 мес.`) : item.cat === 'accessory' ? 'Аксессуар' : devTypeOf(item);
         const badgeCls = item.cond === 'used' ? 'bg-amber-400/15 text-amber-200 border-amber-300/20' : 'bg-cyan-400/10 text-cyan-200 border-cyan-300/20';
         const price = item.minPrice === item.maxPrice ? fmt(item.minPrice) : 'от ' + fmt(item.minPrice);
         const card = document.createElement('div');
