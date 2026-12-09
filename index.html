@@ -1753,7 +1753,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261209155321';
+    const BUILD_ID = '20261209160023';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -2006,10 +2006,10 @@
       return fmt(n);
     }
     // Номер берётся после максимального уже существующего — два устройства не выдадут одинаковый
-    const NUM_SOURCES = { doc: d => d.docs, chk: d => d.sales, ret: d => d.returns || [], pay: d => d.supplierPayments || [] };
     function maxNumOf(d, kind, prefix) {
       let max = 0;
-      (NUM_SOURCES[kind] ? NUM_SOURCES[kind](d) : []).forEach(x => { const s = String(x.num || ''); if (s.startsWith(prefix)) { const n = parseInt(s.slice(prefix.length), 10); if (n > max) max = n; } });
+      const src = { doc: d.docs, chk: d.sales, ret: d.returns, pay: d.supplierPayments }[kind] || [];
+      src.forEach(x => { const s = String(x.num || ''); if (s.startsWith(prefix)) { const n = parseInt(s.slice(prefix.length), 10); if (n > max) max = n; } });
       return max;
     }
     function nextNum(kind, prefix, pad) {
