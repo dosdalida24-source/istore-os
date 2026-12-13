@@ -1754,7 +1754,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261213181631';
+    const BUILD_ID = '20261213182347';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -2022,8 +2022,9 @@
     }
     // Разовая перенумерация уже созданных документов и чеков по порядку создания (1-2-3-4)
     function renumberAllOnce(d) {
-      if (d.numFix1) return;
-      const docs = (d.docs || []).filter(x => x.status !== 'draft').sort((a, b) => (parseDt(a.postedAt || a.createdAt) - parseDt(b.postedAt || b.createdAt)) || String(a.num).localeCompare(String(b.num)));
+      if (d.numFix2) return;
+      const dd = x => x.date || x.postedIso || '';
+      const docs = (d.docs || []).filter(x => x.status !== 'draft').sort((a, b) => dd(a).localeCompare(dd(b)) || (parseDt(a.postedAt || a.createdAt) - parseDt(b.postedAt || b.createdAt)) || String(a.num).localeCompare(String(b.num)));
       docs.forEach((x, i) => {
         const nn = 'ПН-' + String(i + 1).padStart(6, '0');
         if (x.num === nn) return;
@@ -2032,7 +2033,7 @@
         (d.supplierPayments || []).forEach(pm => { if (pm.docId === x.id && pm.comment && old) pm.comment = pm.comment.split(old).join(nn); });
         x.prevNum = x.prevNum || old; x.num = nn;
       });
-      const sales = (d.sales || []).slice().sort((a, b) => (parseDt(a.date) - parseDt(b.date)) || String(a.num).localeCompare(String(b.num)));
+      const sales = (d.sales || []).slice().sort((a, b) => String(a.isoDate || '').localeCompare(String(b.isoDate || '')) || (parseDt(a.date) - parseDt(b.date)) || String(a.num).localeCompare(String(b.num)));
       sales.forEach((x, i) => {
         const nn = 'CHK-' + String(i + 1).padStart(6, '0');
         if (x.num === nn) return;
@@ -2042,7 +2043,7 @@
       });
       d.seq = d.seq || {};
       d.seq.doc = docs.length; d.seq.chk = sales.length;
-      d.numFix1 = true;
+      d.numFix1 = true; d.numFix2 = true;
     }
     // Повторившиеся номера документов: более поздний документ получает следующий свободный номер
     function dedupeDocNums(d) {
