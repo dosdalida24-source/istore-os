@@ -1754,7 +1754,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261213182347';
+    const BUILD_ID = '20261213182709';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -5330,7 +5330,7 @@
               <td class="py-2.5 px-3 max-w-[260px] truncate" title="${escH(docPartyName(d))}">${escH(docPartyName(d))}${d.extNumber ? ` <span class="text-zinc-400">• вх. ${escH(d.extNumber)}</span>` : ''}</td>
               <td class="py-2.5 px-3 text-right num whitespace-nowrap">${t.units}</td>
               <td class="py-2.5 px-3 text-right font-semibold num whitespace-nowrap">${fmt(t.cost)}</td>
-              <td class="py-2.5 px-3 text-right num whitespace-nowrap ${d.status === 'posted' && d.type === 'purchase' && d.supplierId !== NO_SUPPLIER && paid < t.cost ? 'text-rose-600' : ''}">${fmt(paid)}</td>
+              <td class="py-2.5 px-3 text-right num whitespace-nowrap ${d.status === 'posted' && d.type === 'purchase' && d.supplierId !== NO_SUPPLIER && paid < t.cost ? 'text-rose-600' : ''}">${d.type === 'purchase' && d.supplierId === NO_SUPPLIER && !paid ? '<span class="text-zinc-300">—</span>' : fmt(paid)}</td>
               <td class="py-2.5 px-3 whitespace-nowrap text-zinc-500">${escH(d.postedBy || d.createdBy || '')}</td>
             </tr>`; }).join('')}</tbody>
           <tfoot><tr class="bg-zinc-50 border-t border-zinc-200 font-semibold text-zinc-700">
