@@ -666,7 +666,7 @@
               <div class="card overflow-hidden order-last lg:order-none">
                 <div class="px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Чеки смены</span>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Чеки за сегодня</span>
                     <span id="pos-shift-summary" class="ml-2 text-xs text-zinc-500"></span>
                   </div>
                   <button onclick="openSection('history')" class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">Все чеки →</button>
@@ -1754,7 +1754,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261209193158';
+    const BUILD_ID = '20261213181631';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -1976,6 +1976,7 @@
       d.sales.forEach(s => { const n = parseInt(String(s.num || '').replace(/\D/g, ''), 10); if (n > d.seq.chk) d.seq.chk = n; });
       relinkNomenclature(d);
       dedupeDocNums(d);
+      renumberAllOnce(d);
       d.version = APP_VERSION;
       return d;
     }
@@ -2009,25 +2010,51 @@
     // Номер берётся после максимального уже существующего — два устройства не выдадут одинаковый
     function maxNumOf(d, kind, prefix) {
       let max = 0;
-      const src = { doc: d.docs, chk: d.sales, ret: d.returns, pay: d.supplierPayments }[kind] || [];
+      let src = { doc: d.docs, chk: d.sales, ret: d.returns, pay: d.supplierPayments }[kind] || [];
+      if (kind === 'doc') src = src.filter(x => x.status !== 'draft'); // черновик номер не занимает
       src.forEach(x => { const s = String(x.num || ''); if (s.startsWith(prefix)) { const n = parseInt(s.slice(prefix.length), 10); if (n > max) max = n; } });
       return max;
     }
+    // Сквозная нумерация 1-2-3-4: следующий после последнего существующего, без пропусков
     function nextNum(kind, prefix, pad) {
-      db.seq[kind] = Math.max(db.seq[kind] || 0, maxNumOf(db, kind, prefix)) + 1;
+      db.seq[kind] = (['doc', 'chk', 'ret', 'pay'].includes(kind) ? maxNumOf(db, kind, prefix) : (db.seq[kind] || 0)) + 1;
       return prefix + String(db.seq[kind]).padStart(pad || 6, '0');
+    }
+    // Разовая перенумерация уже созданных документов и чеков по порядку создания (1-2-3-4)
+    function renumberAllOnce(d) {
+      if (d.numFix1) return;
+      const docs = (d.docs || []).filter(x => x.status !== 'draft').sort((a, b) => (parseDt(a.postedAt || a.createdAt) - parseDt(b.postedAt || b.createdAt)) || String(a.num).localeCompare(String(b.num)));
+      docs.forEach((x, i) => {
+        const nn = 'ПН-' + String(i + 1).padStart(6, '0');
+        if (x.num === nn) return;
+        const old = x.num;
+        (d.stock || []).forEach(st => { if (st.docId === x.id) st.docNum = nn; });
+        (d.supplierPayments || []).forEach(pm => { if (pm.docId === x.id && pm.comment && old) pm.comment = pm.comment.split(old).join(nn); });
+        x.prevNum = x.prevNum || old; x.num = nn;
+      });
+      const sales = (d.sales || []).slice().sort((a, b) => (parseDt(a.date) - parseDt(b.date)) || String(a.num).localeCompare(String(b.num)));
+      sales.forEach((x, i) => {
+        const nn = 'CHK-' + String(i + 1).padStart(6, '0');
+        if (x.num === nn) return;
+        (d.returns || []).forEach(r => { if (r.saleId === x.id) r.saleNum = nn; });
+        (d.docs || []).forEach(t => { if (t.creditSaleId === x.id) t.creditSaleNum = nn; });
+        x.prevNum = x.prevNum || x.num; x.num = nn;
+      });
+      d.seq = d.seq || {};
+      d.seq.doc = docs.length; d.seq.chk = sales.length;
+      d.numFix1 = true;
     }
     // Повторившиеся номера документов: более поздний документ получает следующий свободный номер
     function dedupeDocNums(d) {
       const by = new Map();
-      (d.docs || []).forEach(x => { if (!x.num) return; (by.get(x.num) || by.set(x.num, []).get(x.num)).push(x); });
+      (d.docs || []).forEach(x => { if (!x.num || x.status === 'draft') return; (by.get(x.num) || by.set(x.num, []).get(x.num)).push(x); });
       let changed = false;
       by.forEach((list, num) => {
         if (list.length < 2) return;
         list.sort((a, b) => (parseDt(a.createdAt) - parseDt(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
         list.slice(1).forEach(x => {
           d.seq = d.seq || {};
-          const n = Math.max(d.seq.doc || 0, maxNumOf(d, 'doc', 'ПН-')) + 1;
+          const n = maxNumOf(d, 'doc', 'ПН-') + 1;
           d.seq.doc = n;
           const nn = 'ПН-' + String(n).padStart(6, '0');
           (d.stock || []).forEach(st => { if (st.docId === x.id) st.docNum = nn; });
@@ -2664,7 +2691,7 @@
       target.classList.add('smooth-panel');
       const nb = $('nav-' + secId); if (nb) nb.classList.add('active');
       const bb = $('bn-' + secId); if (bb) bb.classList.add('active');
-      $('page-title').textContent = secId === 'history' && !isAdmin() ? 'Мой отчёт и возвраты' : meta.title;
+      $('page-title').textContent = meta.title;
       $('page-sub').textContent = meta.sub || '';
       $('shift-status-badge').classList.toggle('hidden', secId !== 'sales');
       currentSection = secId;
@@ -4713,6 +4740,7 @@
           }
         }
       }
+      if (d.status === 'draft') d.num = nextNum('doc', 'ПН-'); // окончательный номер — при проведении
       d.lines.forEach(l => {
         if (isUnitLine(l)) {
           l.units.forEach(u => {
@@ -6696,7 +6724,6 @@
       const isAdmin = sessionUser.role === 'admin';
 
       const salesInPeriod = db.sales.filter(s => {
-        if (!isAdmin && s.sellerId !== sessionUser.id) return false;
         const d = s.isoDate || todayIso();
         if (d < from || d > to) return false;
         if (!q) return true;
@@ -6705,8 +6732,8 @@
         return matchClient || matchItem;
       });
 
+      salesInPeriod.sort((a, b) => (parseDt(b.date) - parseDt(a.date)) || String(b.num).localeCompare(String(a.num)));
       const returnsInPeriod = (db.returns || []).filter(r => {
-        if (!isAdmin && r.actorId !== sessionUser.id && (db.sales.find(x => x.id === r.saleId) || {}).sellerId !== sessionUser.id) return false;
         const d = r.isoDate || todayIso();
         return d >= from && d <= to;
       });
@@ -6970,7 +6997,7 @@
       return '0000-' + String(days.indexOf(iso) + 1).padStart(6, '0');
     }
     function retailReport(iso) {
-      const mine = s => isAdmin() || s.sellerId === sessionUser.id;
+      const mine = () => true; // все чеки видны всем сотрудникам
       const sales = db.sales.filter(s => s.isoDate === iso && mine(s)).sort((a, b) => parseDt(a.date) - parseDt(b.date));
       const saleIds = new Set(db.sales.filter(mine).map(s => s.id));
       const rets = (db.returns || []).filter(r => r.isoDate === iso && saleIds.has(r.saleId));
@@ -6988,7 +7015,7 @@
     function renderRetailReports() {
       const from = $('rr-from').value || '2000-01-01', to = $('rr-to').value || '2999-12-31';
       const q = ($('rr-q').value || '').toLowerCase().trim();
-      const days = [...new Set(db.sales.filter(s => isAdmin() || s.sellerId === sessionUser.id).map(s => s.isoDate).filter(d => d && d >= from && d <= to))].sort().reverse();
+      const days = [...new Set(db.sales.map(s => s.isoDate).filter(d => d && d >= from && d <= to))].sort().reverse();
       const list = days.map(retailReport).filter(r => !q || [r.num, isoToRu(r.iso), ...r.sales.flatMap(s => s.items.map(i => i.title))].join(' ').toLowerCase().includes(q));
       const brand = db.storefrontCfg.brandName || 'Магазин';
       if (!list.length) { $('rr-list').innerHTML = '<div class="p-10 text-center text-xs text-zinc-400">За период продаж нет</div>'; return; }
@@ -7331,16 +7358,16 @@
       if (!box || !sessionUser) return;
       const shift = db.shifts[sessionUser.id];
       const q = ($('pos-receipt-q').value || '').toLowerCase().trim();
-      const mine = s => isAdmin() || s.sellerId === sessionUser.id;
+      const mine = () => true;
       let list, opt;
       if (q) {
         list = db.sales.filter(s => mine(s) && [s.num, s.id, s.clientName, s.clientPhone, ...s.items.flatMap(i => [i.title, i.imei, i.imei2, i.serial])].join(' ').toLowerCase().includes(q));
         opt = { limit: 20, empty: 'Чек не найден', compact: true };
       } else {
-        list = shift ? db.sales.filter(s => s.sellerId === sessionUser.id && s.shiftOpenedAt === shift.openedAt) : [];
-        opt = { limit: 30, timeOnly: true, compact: true, empty: 'В этой смене чеков пока нет' };
+        list = db.sales.filter(s => s.isoDate === todayIso()).sort((a, b) => String(b.num).localeCompare(String(a.num)));
+        opt = { limit: 50, timeOnly: true, compact: true, empty: 'Сегодня чеков пока нет' };
       }
-      const shiftSales = shift ? db.sales.filter(s => s.sellerId === sessionUser.id && s.shiftOpenedAt === shift.openedAt) : [];
+      const shiftSales = db.sales.filter(s => s.isoDate === todayIso());
       $('pos-shift-summary').textContent = shiftSales.length ? `${shiftSales.length} • ${fmt(shiftSales.reduce((a, s) => a + s.totalPaid, 0))}` : '';
       box.innerHTML = salesTableHtml(list, opt);
     }
