@@ -1260,6 +1260,11 @@
           <!-- Уведомления в Telegram -->
           <div class="card p-5 max-w-2xl space-y-3">
             <h3 class="text-sm font-bold">Уведомления в Telegram при продаже и возврате</h3>
+            <ol class="text-[11px] text-zinc-500 list-decimal pl-4 space-y-0.5">
+              <li>В Telegram откройте @BotFather → /newbot → скопируйте токен сюда.</li>
+              <li>Добавьте бота в группу и напишите в группе /start.</li>
+              <li>Нажмите «Найти группу», затем «Проверить» и сохраните.</li>
+            </ol>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs text-zinc-600 mb-1">Bot Token</label>
@@ -1275,6 +1280,8 @@
               Отправлять уведомление в Telegram при каждой продаже и возврате
             </label>
             <div class="flex flex-wrap items-center gap-2">
+              <button onclick="tgFindChat()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Найти группу</button>
+              <button onclick="tgTest()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Проверить</button>
               <button onclick="saveIntegrations()" class="px-4 py-2 bg-zinc-900 text-white text-xs font-semibold rounded-xl cursor-pointer">Сохранить настройки Telegram</button>
               <button id="btn-cancel-tg" onclick="requestCancelTelegram()" disabled
                 class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 disabled:opacity-40 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold transition cursor-pointer">
@@ -1755,7 +1762,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261214131701';
+    const BUILD_ID = '20261214132641';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -6714,7 +6721,7 @@
       if (tiDoc) { tiDoc.creditSaleId = saleRecord.id; tiDoc.creditSaleNum = saleRecord.num; tiDoc.creditUsedAt = nowStr(); posTradeIn = null; }
       db.sales.unshift(saleRecord);
       logEvent('sales', `Продажа ${saleRecord.num}`, `Сумма: ${fmt(saleRecord.totalPaid)} (${payLabel}), клиент: ${fio} (${phone})`);
-      sendTelegramSaleNotification(`🔔 Новая продажа ${saleRecord.num}\n🕒 ${saleRecord.date}\n👤 Сотрудник: ${saleRecord.sellerName}\n👥 Клиент: ${fio} (${phone})\n💳 ${payLabel}\n💰 Итого: ${fmt(saleRecord.totalPaid)}`);
+      sendTelegramSaleNotification(`Продажа ${saleRecord.num}\n${saleRecord.date}\nПродавец: ${saleRecord.sellerName}\nКлиент: ${fio}${phone ? ' (' + phone + ')' : ''}\nТовары: ${saleRecord.items.map(i => i.title + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ')}\nОплата: ${payLabel}\nИтого: ${fmt(saleRecord.totalPaid)}`);
 
       cart = [];
       fioInput.value = '';
@@ -6726,6 +6733,37 @@
       notify('Продажа оформлена');
     }
 
+    // Поиск Chat ID: бот видит группы, куда его добавили и где написали /start
+    async function tgFindChat() {
+      const token = $('cfg-tg-token').value.trim();
+      if (!token) return notify('Сначала вставьте токен бота', true);
+      try {
+        const r = await (await fetch(`https://api.telegram.org/bot${token}/getUpdates`)).json();
+        if (!r.ok) return notify('Неверный токен бота', true);
+        const chats = new Map();
+        (r.result || []).forEach(u => { const c = (u.message || u.my_chat_member || u.channel_post || u.edited_message || {}).chat; if (c && c.type !== 'private') chats.set(String(c.id), c.title || String(c.id)); });
+        if (!chats.size) return notify('Группа не найдена. Добавьте бота в группу, напишите там /start и нажмите ещё раз', true);
+        const list = [...chats];
+        let pick = list[list.length - 1];
+        if (list.length > 1) {
+          const n = Number(prompt('Выберите группу (номер):\n' + list.map(([, t], i) => `${i + 1}. ${t}`).join('\n'), String(list.length)));
+          if (!n || !list[n - 1]) return;
+          pick = list[n - 1];
+        }
+        $('cfg-tg-chat').value = pick[0];
+        $('cfg-tg-enabled').checked = true;
+        markTgDirty();
+        notify('Группа найдена: ' + pick[1] + '. Нажмите «Проверить» и сохраните');
+      } catch (e) { notify('Нет связи с Telegram', true); }
+    }
+    async function tgTest() {
+      const token = $('cfg-tg-token').value.trim(), chat = $('cfg-tg-chat').value.trim();
+      if (!token || !chat) return notify('Укажите токен и Chat ID', true);
+      try {
+        const r = await (await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: `${db.storefrontCfg.brandName || 'iStore OS'}: уведомления подключены` }) })).json();
+        notify(r.ok ? 'Сообщение отправлено в группу' : 'Telegram не принял: ' + (r.description || 'ошибка'), !r.ok);
+      } catch (e) { notify('Нет связи с Telegram', true); }
+    }
     function sendTelegramSaleNotification(text) {
       if (!db.telegram.enabled || !db.telegram.botToken || !db.telegram.chatId) return;
       fetch(`https://api.telegram.org/bot${db.telegram.botToken}/sendMessage`, {
@@ -7590,7 +7628,7 @@
       });
 
       logEvent('returns', `Возврат по чеку ${sale.num || sale.id}`, `${returnedTitles.join(', ')} • Сумма: ${fmt(refundAmount)} • Причина: ${reason}`);
-      sendTelegramSaleNotification(`↩️ Возврат по чеку ${sale.num || sale.id}\n👤 Оформил: ${sessionUser.name}\n📦 ${returnedTitles.join(', ')}\n💰 Сумма возврата: ${fmt(refundAmount)}\n📝 Причина: ${reason}`);
+      sendTelegramSaleNotification(`Возврат по чеку ${sale.num || sale.id}\nОформил: ${sessionUser.name}\nТовары: ${returnedTitles.join(', ')}\nСумма возврата: ${fmt(refundAmount)}\nПричина: ${reason}`);
 
       closeReturnModal();
       if (currentSection === 'sales') renderPosReceipts(); else renderSalesHistory();
@@ -7748,7 +7786,7 @@
       sale.correctedAt = nowStr();
       const text = `Продавец ${sale.sellerName}: в чеке было «${before.title}» [${before.imei}], фактически продан «${nw.title}» [${nw.imei}]. ${before.lineTotal !== item.lineTotal ? `Сумма позиции ${fmt(before.lineTotal)} → ${fmt(item.lineTotal)}. ` : ''}Причина: ${reason}. Исправил: ${sessionUser.name}`;
       logEvent('sales', `Исправление чека ${sale.num || sale.id}`, text);
-      sendTelegramSaleNotification(`✏️ Исправлен чек ${sale.num || sale.id}\n${text}`);
+      sendTelegramSaleNotification(`Исправлен чек ${sale.num || sale.id}\n${text}`);
       fixSale = null;
       closeGenModal();
       if (currentSection === 'sales') renderPosReceipts(); else renderSalesHistory();
@@ -8305,7 +8343,7 @@
         const { blob, name } = await backupBlob();
         const fd = new FormData();
         fd.append('chat_id', db.telegram.chatId);
-        fd.append('caption', `💾 Резервная копия ${db.storefrontCfg.brandName || 'iStore'} • ${nowStr()}\nТоваров на складе: ${db.stock.filter(x => x.qty > 0).length}, продаж: ${db.sales.length}, накладных: ${db.docs.filter(d => d.status === 'posted').length}\nВосстановить: Студия → «Восстановить из копии».`);
+        fd.append('caption', `Резервная копия ${db.storefrontCfg.brandName || 'iStore'} • ${nowStr()}\nТоваров на складе: ${db.stock.filter(x => x.qty > 0).length}, продаж: ${db.sales.length}, накладных: ${db.docs.filter(d => d.status === 'posted').length}\nВосстановить: Студия → «Восстановить из копии».`);
         fd.append('document', blob, name);
         await fetch(`https://api.telegram.org/bot${db.telegram.botToken}/sendDocument`, { method: 'POST', body: fd });
         db.lastTgBackupIso = todayIso();
