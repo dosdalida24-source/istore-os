@@ -622,6 +622,7 @@
             <div>
               <div class="text-xs text-zinc-500">Смена магазина</div>
               <div id="shift-info-text" class="text-sm font-semibold text-zinc-900 mt-0.5">Смена не открыта</div>
+              <div id="shift-extra" class="hidden mt-1.5 text-xs text-zinc-600 space-y-1"></div>
             </div>
             <div class="flex items-center gap-2">
               <button id="btn-open-shift" onclick="openShift()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
@@ -703,7 +704,13 @@
                   <button id="pay-mode-bank" onclick="setPaymentMode('bank')" class="py-1.5 rounded-lg cursor-pointer">Рассрочка</button>
                   <button id="pay-mode-split" onclick="setPaymentMode('split')" class="py-1.5 rounded-lg cursor-pointer col-span-2 sm:col-span-1">Смешанная</button>
                 </div>
-                <div id="pay-qr-hint" class="hidden text-[11px] text-zinc-500">QR, банковская карта, Apple Pay. Наценка для клиента задаётся начальником в «Финансах».</div>
+                <div id="pay-qr-box" class="hidden">
+                  <label class="block text-xs text-zinc-600 mb-1">Терминал (QR, карта, Apple Pay)</label>
+                  <div class="grid grid-cols-2 gap-1 bg-zinc-100 p-1 rounded-xl text-xs font-medium">
+                    <button id="qr-term-Kaspi" onclick="setQrTerminal('Kaspi')" class="py-1.5 rounded-lg cursor-pointer">Kaspi POS</button>
+                    <button id="qr-term-Halyk" onclick="setQrTerminal('Halyk')" class="py-1.5 rounded-lg cursor-pointer">Halyk POS</button>
+                  </div>
+                </div>
 
                 <div id="cash-part-box" class="hidden space-y-2">
                   <div class="grid grid-cols-3 gap-2">
@@ -3085,7 +3092,7 @@
         case 'stock': if (!typing) renderStockView(); break;
         case 'history': if (!typing) (histTab === 'rr' ? renderRetailReports() : renderSalesHistory()); break;
         case 'nomenclature': if (!typing) renderNomenclature(); break;
-        case 'sales': renderPosCatalog(); if (!typing) renderPosReceipts(); break;
+        case 'sales': renderPosCatalog(); renderShiftExtra(); if (!typing) renderPosReceipts(); break;
         case 'employees': renderEmployees(); break;
         case 'audit': renderAudit(); break;
         case 'intake': if (intakeTab === 'journal' && !typing) renderJournal(); if (intakeTab === 'suppliers' && !typing) renderSuppliers(); break;
@@ -6219,6 +6226,7 @@
         badge.className = 'px-2.5 py-1 rounded-full font-medium bg-emerald-50 text-emerald-700';
         badge.textContent = 'Смена открыта';
         document.getElementById('shift-info-text').textContent = `Открыта: ${shift.openedAt}${shift.openedBy ? ' • Открыл(а): ' + shift.openedBy : ''}`;
+        renderShiftExtra();
         document.getElementById('btn-open-shift').classList.add('hidden');
         document.getElementById('btn-close-shift').classList.remove('hidden');
         document.getElementById('pos-workspace').classList.remove('hidden');
@@ -6231,10 +6239,66 @@
         badge.className = 'px-2.5 py-1 rounded-full font-medium bg-amber-50 text-amber-700';
         badge.textContent = 'Смена закрыта';
         document.getElementById('shift-info-text').textContent = 'Нажмите «Открыть смену» для начала работы';
+        $('shift-extra').classList.add('hidden');
         document.getElementById('btn-open-shift').classList.remove('hidden');
         document.getElementById('btn-close-shift').classList.add('hidden');
         document.getElementById('pos-workspace').classList.add('hidden');
       }
+    }
+
+    // Начало дня и кто на смене (время прихода сотрудник пишет сам)
+    function renderShiftExtra() {
+      const sh = storeShift(), box = $('shift-extra');
+      if (!sh || !box) return;
+      const staff = sh.staff || [];
+      const me = staff.find(x => x.id === sessionUser.id);
+      const link = 'font-semibold text-blue-700 hover:underline cursor-pointer';
+      box.innerHTML = `<div>Начало дня: ${sh.startCash != null ? `<b class="num text-zinc-900">${fmt(sh.startCash)}</b>${isAdmin() ? ` <button onclick="openStartCash()" class="${link}">изменить</button>` : ''}` : `<button onclick="openStartCash()" class="${link}">указать сумму в кассе</button>`}</div>
+        <div>На смене: ${staff.map(x => `${escH(x.name)} <span class="num text-zinc-900 font-semibold">${escH(x.time || '')}</span>`).join(', ') || '—'} <button onclick="openArrival()" class="${link} ml-1">${me ? 'изменить время прихода' : 'отметить приход'}</button></div>`;
+      box.classList.remove('hidden');
+    }
+    function openStartCash() {
+      const sh = storeShift(); if (!sh) return;
+      if (sh.startCash != null && !isAdmin()) return;
+      openGenModal(`${modalHead('Начало дня', 'Сколько наличных в кассе на начало дня')}
+        <div class="p-5 space-y-3">
+          <input id="start-cash" type="number" inputmode="numeric" value="${sh.startCash != null ? sh.startCash : ''}" placeholder="0" class="w-full px-3 py-2.5 text-lg font-bold border border-zinc-300 rounded-xl num" />
+          <p class="text-[11px] text-zinc-500">Дальше сумма будет переноситься сама — из конца предыдущего дня.</p>
+          <div class="flex justify-end gap-2"><button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Отмена</button>
+          <button onclick="saveStartCash()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Сохранить</button></div>
+        </div>`);
+    }
+    function saveStartCash() {
+      const sh = storeShift(); if (!sh) return closeGenModal();
+      const raw = $('start-cash').value;
+      if (raw === '') return notify('Введите сумму', true);
+      const v = Math.max(0, Math.round(Number(raw) || 0));
+      const old = sh.startCash;
+      sh.startCash = v;
+      logEvent('sales', 'Начало дня', `Наличные в кассе на начало дня: ${fmt(v)}${old != null ? ` (было ${fmt(old)})` : ''}`);
+      closeGenModal(); renderShiftExtra(); notify('Сохранено');
+    }
+    function openArrival() {
+      const sh = storeShift(); if (!sh) return;
+      const me = (sh.staff || []).find(x => x.id === sessionUser.id);
+      const t = me ? me.time : new Date().toTimeString().slice(0, 5);
+      openGenModal(`${modalHead('Приход на работу', escH(sessionUser.name))}
+        <div class="p-5 space-y-3">
+          <label class="block text-xs text-zinc-600">Время прихода<input id="arrival-time" type="time" value="${escH(t)}" class="mt-1 w-full px-3 py-2.5 text-lg font-bold border border-zinc-300 rounded-xl" /></label>
+          <div class="flex justify-end gap-2"><button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Отмена</button>
+          <button onclick="saveArrival()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Сохранить</button></div>
+        </div>`);
+    }
+    function saveArrival() {
+      const sh = storeShift(); if (!sh) return closeGenModal();
+      const t = ($('arrival-time').value || '').slice(0, 5);
+      if (!/^\d{2}:\d{2}$/.test(t)) return notify('Укажите время', true);
+      sh.staff = sh.staff || [];
+      const me = sh.staff.find(x => x.id === sessionUser.id);
+      if (me) me.time = t; else sh.staff.push({ id: sessionUser.id, name: sessionUser.name, time: t });
+      sh.staff.sort((a, b) => String(a.time).localeCompare(String(b.time)));
+      logEvent('sales', 'Приход на работу', `${sessionUser.name}: ${t}`);
+      closeGenModal(); renderShiftExtra(); notify('Время прихода сохранено');
     }
 
     // Смена одна на весь магазин: открыл один — открыта у всех, отчёт общий
@@ -6242,7 +6306,9 @@
     function openShift() {
       autoCloseShift();
       if (storeShift()) { initSalesTab(); return notify('Смена уже открыта'); }
-      db.shifts.store = { openedAt: nowStr(), openedBy: sessionUser.name, openedById: sessionUser.id };
+      const now = nowStr();
+      db.shifts.store = { openedAt: now, openedBy: sessionUser.name, openedById: sessionUser.id, startCash: db.cashEnd != null ? db.cashEnd : null,
+        staff: [{ id: sessionUser.id, name: sessionUser.name, time: (now.split(' ')[1] || '').slice(0, 5) }] };
       logEvent('sales', 'Открытие смены', 'Смена магазина открыта');
       initSalesTab();
       notify('Смена открыта');
@@ -6250,18 +6316,20 @@
 
     // ======== ПОЛНЫЙ ОТЧЁТ: смена или день. Один расчёт для экрана, печати и Telegram ========
     function buildReport(sales, rets, tiPays) {
-      const F = { sales, rets, tiPays, total: 0, cash: 0, change: 0, transfer: 0, legacy: 0, qr: 0, qrFee: 0, inst: {}, instSum: 0, instFee: 0, credit: 0, cost: 0, fees: 0, units: 0 };
+      const F = { sales, rets, tiPays, qrBy: {}, term: {}, total: 0, cash: 0, change: 0, transfer: 0, legacy: 0, qr: 0, qrFee: 0, inst: {}, instSum: 0, instFee: 0, credit: 0, cost: 0, fees: 0, units: 0 };
       sales.forEach(s => {
         F.total += s.totalPaid || 0; F.credit += s.tradeInCredit || 0; F.cost += s.totalCost || 0; F.fees += s.bankFeeAmount || 0;
         const c = s.cashPaid != null ? s.cashPaid : (s.payMode === 'cash' && !s.tradeInCredit ? s.totalPaid : 0);
         if (c < 0) F.change += -c;
         else if (s.payV >= 2) F.cash += c; else F.legacy += c;
         F.transfer += s.transferPaid || 0; F.qr += s.qrPaid || 0; F.qrFee += s.qrFee || 0;
+        if (s.qrPaid) { const t = s.qrTerminal || 'Kaspi'; F.qrBy[t] = (F.qrBy[t] || 0) + s.qrPaid; F.term[t] = (F.term[t] || 0) + s.qrPaid; }
         if (s.bankWithFee) {
           const k = s.bankLabel || ((/(Kaspi|Halyk|Home Credit)[^)+]*/.exec(s.payLabel || '') || [])[0] || 'Рассрочка').trim();
           const fee = s.payV >= 2 ? (s.instFee || 0) : (s.bankFeeAmount || 0);
           const x = F.inst[k] || (F.inst[k] = { n: 0, sum: 0, fee: 0 });
           x.n++; x.sum += s.bankWithFee; x.fee += fee; F.instSum += s.bankWithFee; F.instFee += fee;
+          const t = /^Kaspi/.test(k) ? 'Kaspi' : /^Halyk/.test(k) ? 'Halyk' : /^Home/.test(k) ? 'Home Credit' : k; F.term[t] = (F.term[t] || 0) + s.bankWithFee;
         }
       });
       F.refunds = rets.reduce((a, r) => a + (r.refundAmount || 0), 0);
@@ -6313,7 +6381,7 @@
       if (F.cash) rows.push({ l: 'Наличные', v: F.cash });
       if (F.legacy) rows.push({ l: 'Наличные / перевод', sub: 'чеки до разделения способов', v: F.legacy });
       if (F.transfer) rows.push({ l: 'Перевод', v: F.transfer });
-      if (F.qr) rows.push({ l: 'QR / карта / Apple Pay', v: F.qr, fee: F.qrFee });
+      if (F.qr) rows.push({ l: 'QR / карта / Apple Pay', sub: Object.keys(F.qrBy).length > 1 || !F.qrBy.Kaspi ? Object.entries(F.qrBy).map(([k, v]) => `${k} POS ${fmt(v)}`).join(', ') : 'Kaspi POS', v: F.qr, fee: F.qrFee });
       Object.entries(F.inst).forEach(([k, x]) => rows.push({ l: 'Рассрочка ' + k, sub: `${x.n} ${plural(x.n, 'чек', 'чека', 'чеков')}`, v: x.sum, fee: x.fee }));
       if (F.credit) rows.push({ l: 'Зачёт trade-in', sub: 'телефон клиента в счёт оплаты', v: F.credit });
       if (F.change) rows.push({ l: 'Выдано клиентам разницу', sub: 'trade-in дороже покупки', v: -F.change });
@@ -6321,6 +6389,7 @@
     }
     function reportHtml(F, opt = {}) {
       const admin = opt.admin !== false && isAdmin();
+      const per = opt.per || 'за смену';
       const box = (t, body) => `<div class="rounded-2xl border border-zinc-200 overflow-hidden"><div class="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">${t}</div><div class="px-4 py-1 text-xs divide-y divide-zinc-100">${body}</div></div>`;
       const line = (l, v, o = {}) => `<div class="flex items-start justify-between gap-3 py-2 ${o.cls || ''}"><div class="min-w-0"><div class="${o.b ? 'font-bold text-zinc-900' : 'text-zinc-700'}">${l}</div>${o.sub ? `<div class="text-[11px] text-zinc-400 mt-0.5">${o.sub}</div>` : ''}${o.bar != null ? `<div class="mt-1.5 h-1 w-28 sm:w-40 rounded-full bg-zinc-100 overflow-hidden"><div class="h-full rounded-full bg-blue-500" style="width:${Math.max(2, Math.min(100, o.bar))}%"></div></div>` : ''}</div><div class="text-right shrink-0"><div class="num whitespace-nowrap ${o.b ? 'font-extrabold text-zinc-900 text-sm' : 'font-semibold text-zinc-900'} ${o.vcls || ''}">${v}</div>${o.right ? `<div class="text-[11px] text-zinc-400 num whitespace-nowrap mt-0.5">${o.right}</div>` : ''}</div></div>`;
       if (!F.sales.length && !F.rets.length && !F.tiPays.length) return '<div class="p-8 text-center text-xs text-zinc-400">Продаж нет</div>';
@@ -6329,7 +6398,7 @@
       const html = [];
       html.push(`<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         <div class="col-span-2 sm:col-span-1">${kpi('Продажи', fmt(F.total), `${F.sales.length} ${plural(F.sales.length, 'чек', 'чека', 'чеков')} • ${F.units} шт. • средний ${fmt(F.avg)}`, 'bg-zinc-900 text-white h-full')}</div>
-        ${kpi('Наличные в кассе', fmt(F.expected), 'без учёта размена', 'bg-emerald-600 text-white')}
+        ${kpi('Наличные ' + per, fmt(F.expected), 'без начала дня', 'bg-emerald-600 text-white')}
         ${kpi('На счёт', fmt(F.toAccount), 'за вычетом банка', 'bg-blue-600 text-white')}
       </div>`);
       html.push(box('Оплата', pays.map(r => line(r.l, (r.v < 0 ? '−' : '') + fmt(Math.abs(r.v)), {
@@ -6340,8 +6409,8 @@
       if (F.change) cashRows.push(line('Выдано клиентам разницу (trade-in)', '−' + fmt(F.change), { vcls: 'text-rose-700' }));
       if (F.tiCash) cashRows.push(line('Выплачено за trade-in / скупку', '−' + fmt(F.tiCash), { sub: `${F.tiPays.length} ${plural(F.tiPays.length, 'устройство', 'устройства', 'устройств')}`, vcls: 'text-rose-700' }));
       if (F.cashRefunds) cashRows.push(line('Возвраты наличными', '−' + fmt(F.cashRefunds), { vcls: 'text-rose-700' }));
-      cashRows.push(line('Должно быть в кассе', fmt(F.expected), { b: true, vcls: F.expected < 0 ? 'text-rose-700' : 'text-emerald-700' }));
-      html.push(box('Наличные (касса)', cashRows.join('')));
+      cashRows.push(line('Итого наличных ' + per, fmt(F.expected), { b: true, vcls: F.expected < 0 ? 'text-rose-700' : 'text-emerald-700' }));
+      html.push(box('Наличные ' + per, cashRows.join('')));
       if (F.refunds) html.push(box('Возвраты', F.rets.map(r => line(`${escH(r.saleNum || '')} • ${escH(r.itemsSummary || '')}`, '−' + fmt(r.refundAmount || 0), { sub: escH(r.reason || ''), vcls: 'text-rose-700' })).join('') + line('Итого возвратов', '−' + fmt(F.refunds), { b: true, vcls: 'text-rose-700' })));
       if (F.cats.length) html.push(box('Продано по категориям', F.cats.map(([k, c]) => line(escH(k), fmt(c.sum), { sub: `${c.qty} шт.${c.gifts ? `, в подарок ${c.gifts}` : ''}`, right: pct(c.sum, F.total), bar: F.total ? c.sum / F.total * 100 : 0 })).join('')));
       if (F.sellers.length) html.push(box('Продавцы', F.sellers.map(([k, p]) => line(escH(k), fmt(p.sum), { sub: `${p.n} ${plural(p.n, 'чек', 'чека', 'чеков')}`, right: pct(p.sum, F.total) })).join('')));
@@ -6360,7 +6429,7 @@
       reportPayRows(F).forEach(r => L.push(`  ${r.l}: ${r.v < 0 ? '−' : ''}${fmt(Math.abs(r.v))}${r.v > 0 ? ' (' + pct(r.v, F.total) + ')' : ''}${r.fee ? `, удержание −${fmt(r.fee)}` : ''}`));
       if (F.refunds) L.push(`Возвраты: −${fmt(F.refunds)}${F.cashRefunds ? ` (наличными ${fmt(F.cashRefunds)})` : ''}`);
       if (F.tiCash) L.push(`Выплачено за trade-in / скупку: −${fmt(F.tiCash)}`);
-      L.push(`Наличные в кассе: ${fmt(F.expected)}`);
+      L.push(`${opt.cashLabel || 'Наличные в кассе'}: ${fmt(F.expected)}`);
       if (opt.counted != null) { const d = opt.counted - F.expected; L.push(`Пересчитано: ${fmt(opt.counted)} (${d === 0 ? 'сходится' : (d > 0 ? 'излишек ' : 'недостача ') + fmt(Math.abs(d))})`); }
       L.push(`На счёт: ${fmt(F.toAccount)}`);
       if (F.cats.length) L.push('Товары: ' + F.cats.map(([k, c]) => `${k} ${c.qty} шт. ${fmt(c.sum)}`).join('; '));
@@ -6378,86 +6447,171 @@
       if (Date.now() < midnight) return false;
       const R = shiftCashReport(sh.openedAt, midnight);
       delete db.shifts.store;
+      const start = sh.startCash != null ? sh.startCash : (db.cashEnd || 0), endCash = start + R.expected;
+      const closedAt = isoToRu(isoOf(new Date(midnight - 1000))) + ' 23:59:59';
+      db.shiftReports = db.shiftReports || [];
+      db.shiftReports.unshift({ id: uid('z'), openedAt: sh.openedAt, openedBy: sh.openedBy || '', closedAt, closedBy: 'Автоматически в 00:00', staff: sh.staff || [], startCash: start, shiftCash: R.expected, expenses: [], collect: 0, counted: null, expected: endCash, diff: 0, endCash, total: R.total, auto: true });
+      db.cashEnd = endCash;
       db.audit.unshift({ id: uid('aud'), time: isoToRu(isoOf(new Date(midnight - 1000))) + ' 23:59:59', isoDate: isoOf(new Date(midnight - 1000)), actor: 'Система', actorId: '', role: 'Система', section: 'sales', action: 'Закрытие смены', details: `Автоматически в 00:00 (открыта ${sh.openedAt}${sh.openedBy ? ', ' + sh.openedBy : ''}). ` + shiftReportText(R, null) });
       persist();
       if (currentSection === 'sales') initSalesTab();
       return true;
     }
+    // ======== ЗАКРЫТИЕ СМЕНЫ: всё считается само, вручную — только расходы, инкассация и пересчёт ========
+    let closeSt = null;
     function closeShift() {
       if (autoCloseShift()) return notify('Смена уже закрыта автоматически в 00:00');
       const shift = storeShift();
       if (!shift) { initSalesTab(); return notify('Смену уже закрыли'); }
       const R = shiftCashReport(shift.openedAt);
+      closeSt = { R, start: shift.startCash != null ? String(shift.startCash) : '', exp: [], collect: '', counted: '' };
+      const inp = 'w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl';
       openGenModal(`${modalHead('Закрытие смены', `с ${escH(shift.openedAt)}${shift.openedBy ? ' • открыл(а) ' + escH(shift.openedBy) : ''}`)}
         <div class="p-4 sm:p-5 space-y-3">
           ${R.pending.length ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><b>Есть незачтённый trade-in (${R.pending.length})</b> — зачтите его в кассе или выдайте деньги: <button onclick="closeGenModal(); openTradeInPicker()" class="underline font-semibold cursor-pointer">открыть</button></div>` : ''}
+          <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">На смене: ${(shift.staff || []).map(x => `<b>${escH(x.name)}</b> ${escH(x.time || '')}`).join(', ') || '—'}</div>
           ${reportHtml(R, { admin: false })}
-          <label class="block text-xs text-zinc-600 pt-1">Пересчитали кассу? Впишите сумму наличных (необязательно)
-            <input id="shift-counted" type="number" inputmode="numeric" oninput="const v=Number(this.value)||0, d=v-${R.expected}; document.getElementById('shift-diff').innerHTML = this.value ? (d === 0 ? '<span class=&quot;text-emerald-700 font-semibold&quot;>Всё сходится</span>' : (d > 0 ? '<span class=&quot;text-amber-700 font-semibold&quot;>Излишек ' : '<span class=&quot;text-rose-700 font-semibold&quot;>Недостача ') + fmt(Math.abs(d)) + '</span>') : ''" class="mt-1 w-full px-3 py-2.5 text-sm font-bold border border-zinc-300 rounded-xl num" placeholder="${R.expected}" />
-          </label>
-          <div id="shift-diff" class="text-xs"></div>
+          <div class="rounded-2xl border border-zinc-200 p-4 space-y-3">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Касса на конец дня</div>
+            <label class="block text-xs text-zinc-600">Начало дня (наличные утром)
+              <input type="number" inputmode="numeric" value="${escH(closeSt.start)}" ${shift.startCash != null && !isAdmin() ? 'disabled' : ''} oninput="closeSt.start=this.value; closeRecalc()" placeholder="0" class="${inp} mt-1 font-semibold num" /></label>
+            <div>
+              <div class="flex items-center justify-between"><span class="text-xs text-zinc-600">Расходы и предоплаты</span><button onclick="closeAddExp()" class="text-xs font-semibold text-blue-700 cursor-pointer">+ Добавить</button></div>
+              <div id="close-exp" class="space-y-2 mt-1.5"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="block text-xs text-zinc-600">Инкассация (в сейф)<input type="number" inputmode="numeric" oninput="closeSt.collect=this.value; closeRecalc()" placeholder="0" class="${inp} mt-1 font-semibold num" /></label>
+              <label class="block text-xs text-zinc-600">Пересчитано в кассе<input id="shift-counted" type="number" inputmode="numeric" oninput="closeSt.counted=this.value; closeRecalc()" placeholder="всего наличных" class="${inp} mt-1 font-semibold num" /></label>
+            </div>
+            <div id="close-sum"></div>
+          </div>
           <div class="flex justify-end gap-2">
             <button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Не закрывать</button>
             <button onclick="confirmCloseShift()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Закрыть смену</button>
           </div>
         </div>`, true);
+      closeRenderExp(); closeRecalc();
+    }
+    function closeAddExp() { closeSt.exp.push({ type: 'Расход', sum: '', name: '', pay: 'Нал' }); closeRenderExp(); closeRecalc(); }
+    function closeRenderExp() {
+      const box = $('close-exp'); if (!box) return;
+      const c = 'px-2 py-2 text-xs border border-zinc-300 rounded-lg bg-white';
+      box.innerHTML = closeSt.exp.length ? closeSt.exp.map((e, i) => `<div class="grid grid-cols-12 gap-1.5 items-center">
+        <select onchange="closeSt.exp[${i}].type=this.value" class="${c} col-span-4 sm:col-span-3">${['Расход', 'Предоплата'].map(t => `<option ${e.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <input type="number" inputmode="numeric" value="${escH(e.sum)}" oninput="closeSt.exp[${i}].sum=this.value; closeRecalc()" placeholder="Сумма" class="${c} col-span-4 sm:col-span-2 num" />
+        <select onchange="closeSt.exp[${i}].pay=this.value; closeRecalc()" class="${c} col-span-3 sm:col-span-2">${['Нал', 'Безнал'].map(t => `<option ${e.pay === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <button onclick="closeSt.exp.splice(${i},1); closeRenderExp(); closeRecalc()" class="col-span-1 sm:order-last h-8 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer">✕</button>
+        <input value="${escH(e.name)}" oninput="closeSt.exp[${i}].name=this.value" placeholder="Наименование" class="${c} col-span-12 sm:col-span-4" />
+      </div>`).join('') : '<div class="text-[11px] text-zinc-400">Нет</div>';
+    }
+    function closeCalc() {
+      const n = v => Math.max(0, Math.round(Number(v) || 0));
+      const R = closeSt.R, start = n(closeSt.start);
+      const exp = closeSt.exp.filter(e => n(e.sum) > 0).map(e => ({ type: e.type, sum: n(e.sum), name: (e.name || '').trim(), pay: e.pay }));
+      const expCash = exp.filter(e => e.pay === 'Нал').reduce((a, e) => a + e.sum, 0);
+      const shouldBe = start + R.expected - expCash;
+      const counted = closeSt.counted === '' ? null : n(closeSt.counted);
+      const actual = counted != null ? counted : shouldBe;
+      const collect = n(closeSt.collect);
+      return { start, startSet: closeSt.start !== '', exp, expCash, shouldBe, counted, diff: counted != null ? counted - shouldBe : 0, collect, end: actual - collect };
+    }
+    function closeRecalc() {
+      const box = $('close-sum'); if (!box) return;
+      const C = closeCalc(), R = closeSt.R;
+      const row = (l, v, cls = '') => `<div class="flex justify-between gap-3 py-1.5 ${cls}"><span>${l}</span><b class="num whitespace-nowrap">${v}</b></div>`;
+      box.innerHTML = `<div class="text-xs text-zinc-600 divide-y divide-zinc-100 border-t border-zinc-100">
+        ${row('Начало дня', fmt(C.start))}
+        ${row('Наличные за смену (продажи − выплаты − возвраты)', (R.expected < 0 ? '−' : '+') + fmt(Math.abs(R.expected)))}
+        ${C.expCash ? row('Расходы наличными', '−' + fmt(C.expCash), 'text-rose-700') : ''}
+        ${row('Должно быть в кассе', fmt(C.shouldBe), 'text-zinc-900 font-semibold')}
+        ${C.counted != null ? row(C.diff === 0 ? 'Пересчитано — всё сходится' : C.diff > 0 ? 'Излишек' : 'Недостача', C.diff === 0 ? fmt(C.counted) : fmt(Math.abs(C.diff)), C.diff === 0 ? 'text-emerald-700' : C.diff > 0 ? 'text-amber-700' : 'text-rose-700') : ''}
+        ${C.collect ? row('Инкассация (в сейф)', '−' + fmt(C.collect)) : ''}
+        ${row('Конец дня (останется в кассе)', fmt(C.end), 'text-sm text-zinc-900 font-bold')}
+      </div>`;
+    }
+    function shiftCloseText(z, R) {
+      const L = [`Начало дня: ${fmt(z.startCash)}`];
+      if ((z.staff || []).length) L.push('На смене: ' + z.staff.map(x => `${x.name} ${x.time || ''}`.trim()).join(', '));
+      L.push(reportText(R, { cashLabel: 'Наличные за смену' }));
+      (z.expenses || []).forEach(e => L.push(`${e.type}: −${fmt(e.sum)} ${e.pay}${e.name ? ' — ' + e.name : ''}`));
+      L.push(`Должно быть в кассе: ${fmt(z.expected)}`);
+      if (z.counted != null) L.push(`Пересчитано: ${fmt(z.counted)}${z.diff ? (z.diff > 0 ? ', излишек ' : ', недостача ') + fmt(Math.abs(z.diff)) : ', сходится'}`);
+      if (z.collect) L.push(`Инкассация: ${fmt(z.collect)}`);
+      L.push(`Конец дня: ${fmt(z.endCash)}`);
+      return L.join('\n');
     }
     function confirmCloseShift() {
       const shift = storeShift();
       if (!shift) { closeGenModal(); return initSalesTab(); }
-      const R = shiftCashReport(shift.openedAt);
-      const countedRaw = ($('shift-counted') || {}).value;
-      const counted = countedRaw ? Number(countedRaw) || 0 : null;
-      const text = shiftReportText(R, counted);
+      if (!closeSt) { closeShift(); return; }
+      const R = shiftCashReport(shift.openedAt), C = (closeSt.R = R, closeCalc());
+      if (!C.startSet && db.cashEnd == null && !confirm('Начало дня не указано — считать 0 ₸?')) return;
       const closedAt = nowStr();
+      const z = { id: uid('z'), openedAt: shift.openedAt, openedBy: shift.openedBy || '', closedAt, closedBy: sessionUser.name, staff: shift.staff || [],
+        startCash: C.start, shiftCash: R.expected, expenses: C.exp, collect: C.collect, counted: C.counted, expected: C.shouldBe, diff: C.diff, endCash: C.end, total: R.total };
       delete db.shifts.store;
       db.shiftReports = db.shiftReports || [];
-      db.shiftReports.unshift({ id: uid('z'), openedAt: shift.openedAt, openedBy: shift.openedBy || '', closedAt, closedBy: sessionUser.name, counted, expected: R.expected });
+      db.shiftReports.unshift(z);
       if (db.shiftReports.length > 400) db.shiftReports.length = 400;
+      db.cashEnd = C.end;
       cart = [];
       posTradeIn = null;
+      closeSt = null;
+      const text = shiftCloseText(z, R);
       logEvent('sales', 'Закрытие смены', text.replace(/\n\s*/g, '. '));
       sendTelegramSaleNotification(`Смена закрыта: ${sessionUser.name}\n${shift.openedAt} — ${closedAt}\n\n${text}`);
       initSalesTab();
-      // сразу показываем полный отчёт смены — его можно распечатать
-      lastShiftReport = { openedAt: shift.openedAt, closedAt, counted };
       openGenModal(`${modalHead('Смена закрыта', `${escH(shift.openedAt)} — ${escH(closedAt)}`)}
         <div class="p-4 sm:p-5 space-y-3">
-          ${counted != null ? `<div class="p-3 rounded-xl text-xs font-semibold ${counted === R.expected ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}">Пересчитано ${fmt(counted)} — ${counted === R.expected ? 'всё сходится' : (counted > R.expected ? 'излишек ' : 'недостача ') + fmt(Math.abs(counted - R.expected))}</div>` : ''}
+          <div class="p-3 rounded-xl text-xs font-semibold ${z.counted == null ? 'bg-zinc-50 text-zinc-700' : z.diff === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}">Начало дня ${fmt(z.startCash)} • конец дня ${fmt(z.endCash)}${z.counted != null ? ` • ${z.diff === 0 ? 'касса сходится' : (z.diff > 0 ? 'излишек ' : 'недостача ') + fmt(Math.abs(z.diff))}` : ''}</div>
           ${reportHtml(R)}
           <div class="flex justify-end gap-2">
-            <button onclick="printShiftReport()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Печать</button>
+            <button onclick="printShiftReport('${z.id}')" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Печать отчёта</button>
             <button onclick="closeGenModal()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Готово</button>
           </div>
         </div>`, true);
       notify('Смена закрыта');
     }
-    let lastShiftReport = null;
-    function printShiftReport() {
-      const z = lastShiftReport; if (!z) return;
+    // Печать отчёта смены по форме магазина
+    function printShiftReport(zid) {
+      const z = (db.shiftReports || []).find(x => x.id === zid); if (!z) return;
       const R = shiftCashReport(z.openedAt, parseDt(z.closedAt) + 60000);
-      printReportSheet(`Отчёт смены ${z.openedAt} — ${z.closedAt}`, R, z.counted);
-    }
-    // Печать полного отчёта (A4): оплаты с долями, касса, категории, продавцы
-    function printReportSheet(title, F, counted) {
-      const c = 'border:1px solid #000;padding:4px 6px';
-      const tr = (l, v, extra = '') => `<tr><td style="${c}">${l}</td><td style="${c};text-align:right;white-space:nowrap">${v}</td><td style="${c};text-align:right;white-space:nowrap">${extra}</td></tr>`;
-      const table = (head, rows) => `<div style="font-weight:800;margin:12px 0 4px">${head}</div><table style="width:100%;border-collapse:collapse;font-size:11px">${rows}</table>`;
       const brand = db.storefrontCfg.brandName || '';
-      $('doc-print-sheet').innerHTML = `
-        <div style="font-size:16px;font-weight:800;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px">${escH(title)}</div>
-        <div style="font-size:11px">Магазин: <b>${escH(brand)}</b> • Чеков: <b>${F.sales.length}</b> • Товаров: <b>${F.units} шт.</b> • Средний чек: <b>${fmt(F.avg)}</b></div>
-        ${table('Оплата', reportPayRows(F).map(r => tr(r.l + (r.fee ? ` (удержание банка −${fmt(r.fee)}, на счёт ${fmt(r.v - r.fee)})` : ''), (r.v < 0 ? '−' : '') + fmt(Math.abs(r.v)), r.v > 0 ? pct(r.v, F.total) : '')).join('') + tr('<b>Итого продаж</b>', `<b>${fmt(F.total)}</b>`, '100%'))}
-        ${table('Наличные (касса)', tr('Наличные от продаж', '+' + fmt(F.cash + F.legacy)) + (F.change ? tr('Выдано клиентам разницу', '−' + fmt(F.change)) : '') + (F.tiCash ? tr('Выплачено за trade-in / скупку', '−' + fmt(F.tiCash)) : '') + (F.cashRefunds ? tr('Возвраты наличными', '−' + fmt(F.cashRefunds)) : '') + tr('<b>Должно быть в кассе</b>', `<b>${fmt(F.expected)}</b>`) + (counted != null ? tr('Пересчитано', fmt(counted), counted === F.expected ? 'сходится' : (counted > F.expected ? 'излишек ' : 'недостача ') + fmt(Math.abs(counted - F.expected))) : '') + tr('Поступит на счёт', fmt(F.toAccount)))}
-        ${F.refunds ? table('Возвраты', F.rets.map(r => tr(`${escH(r.saleNum || '')} ${escH(r.itemsSummary || '')} — ${escH(r.reason || '')}`, '−' + fmt(r.refundAmount || 0))).join('')) : ''}
-        ${F.cats.length ? table('Продано по категориям', F.cats.map(([k, x]) => tr(`${escH(k)} — ${x.qty} шт.`, fmt(x.sum), pct(x.sum, F.total))).join('')) : ''}
-        ${F.sellers.length ? table('Продавцы', F.sellers.map(([k, p]) => tr(`${escH(k)} — ${p.n} ${plural(p.n, 'чек', 'чека', 'чеков')}`, fmt(p.sum), pct(p.sum, F.total))).join('')) : ''}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;font-size:11px"><div>Кассир:<div style="border-bottom:1px solid #000;height:24px"></div></div><div>Руководитель:<div style="border-bottom:1px solid #000;height:24px"></div></div></div>`;
+      const B = 'border:1px solid #000;padding:6px 8px', H = B + ';background:#e8e8e8;font-weight:700;text-align:center';
+      const money = v => v ? fmt(v) : '';
+      const staff = (z.staff || []).slice();
+      while (staff.length < 3) staff.push({ name: '', time: '' });
+      const out = [];
+      (z.expenses || []).forEach(e => out.push([e.type, e.sum, e.name, e.pay]));
+      R.rets.forEach(r => { const sl = db.sales.find(x => x.id === r.saleId); const cash = sl && sl.totalPaid ? (sl.cashPaid || 0) / sl.totalPaid >= 0.5 : true; out.push(['Возврат', r.refundAmount || 0, `${r.saleNum || ''} ${r.itemsSummary || ''}`.trim(), cash ? 'Нал' : 'Безнал']); });
+      R.tiPays.forEach(d => out.push([isBuyout(d) ? 'Скупка' : 'Trade-in', d.paid || 0, tradeInTitle(d), 'Нал']));
+      if (R.change) out.push(['Trade-in', R.change, 'Разница клиенту', 'Нал']);
+      while (out.length < 4) out.push(['', 0, '', '']);
+      const date = (z.closedAt || '').split(' ')[0];
+      const bottom = [['Наличные', R.cash + R.legacy]];
+      if (R.transfer) bottom.push(['Перевод', R.transfer]);
+      bottom.push(['Kaspi POS-терминал', R.term.Kaspi || 0], ['Halyk POS-терминал', R.term.Halyk || 0]);
+      Object.entries(R.term).filter(([k]) => k !== 'Kaspi' && k !== 'Halyk').forEach(([k, v]) => bottom.push([k, v]));
+      bottom.push(['Инкассация (Сейф)', z.collect || 0], ['Излишек', z.diff > 0 ? z.diff : 0], ['Недостача', z.diff < 0 ? -z.diff : 0]);
+      $('doc-print-sheet').innerHTML = `<div style="font-family:'Times New Roman',serif;color:#000">
+        <div style="text-align:center;font-size:26px;font-weight:800;letter-spacing:1px">${escH(brand.toUpperCase())}</div>
+        <div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px;margin:10px 0 8px"><span>Дата: ${escH(date)}</span><span>Начало дня: ${fmt(z.startCash)}</span></div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="2" style="${H}">На смене</td></tr>
+          <tr><td style="${H};width:50%">ФИО</td><td style="${H}">Время</td></tr>
+          ${staff.map(x => `<tr><td style="${B};height:22px">${escH(x.name)}</td><td style="${B};text-align:center">${escH(x.time || '')}</td></tr>`).join('')}</table>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="2" style="${H}">ИТОГОВЫЙ ОТЧЕТ</td></tr>
+          <tr><td style="${B};font-weight:700;text-align:center;width:38%">Сумма</td><td style="${B};font-weight:800;text-align:center">${fmt(R.total)}</td></tr></table>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="4" style="${H}">ВОЗВРАТЫ И РАСХОДЫ</td></tr>
+          <tr><td style="${B};width:22%"></td><td style="${H};background:none">сумма</td><td style="${H};background:none">наименование</td><td style="${H};background:none;width:16%">Нал/безнал</td></tr>
+          ${out.map(r => `<tr><td style="${B};height:20px">${escH(r[0])}</td><td style="${B};text-align:right">${money(r[1])}</td><td style="${B}">${escH(r[2])}</td><td style="${B};text-align:center">${escH(r[3])}</td></tr>`).join('')}</table>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:22px">
+          ${bottom.map(([l, v]) => `<tr><td style="${B};font-weight:700;width:28%">${escH(l)}</td><td style="${B};text-align:right">${money(v)}</td></tr>`).join('')}</table>
+        <div style="font-weight:700;font-size:13px">Конец дня: ${fmt(z.endCash)}</div>
+      </div>`;
       closeGenModal();
       if (labelPrintCleanup) labelPrintCleanup();
       const m = $('doc-print-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     }
-
     function scanAvailableImei() {
       const phone = db.stock.find(x => x.cat === 'iphone' && x.qty > 0 && !cart.some(c => c.stockId === x.id));
       if (!phone) return notify('Нет свободных iPhone на складе', true);
@@ -6623,6 +6777,13 @@
     }
 
     const PAY_MODES = ['cash', 'transfer', 'qr', 'bank', 'split'];
+    let qrTerminal = 'Kaspi';
+    function setQrTerminal(t) {
+      qrTerminal = t;
+      ['Kaspi', 'Halyk'].forEach(k => { const b = document.getElementById('qr-term-' + k); if (b) b.className = 'py-1.5 rounded-lg transition cursor-pointer ' + (k === t ? 'bg-white text-zinc-900 shadow-2xs font-semibold' : 'text-zinc-600'); });
+      const show = paymentMode === 'qr' || (paymentMode === 'split' && (Number(document.getElementById('input-qr-amount').value) || 0) > 0);
+      document.getElementById('pay-qr-box').classList.toggle('hidden', !show);
+    }
     function setPaymentMode(mode) {
       paymentMode = mode;
       PAY_MODES.forEach(m => {
@@ -6636,7 +6797,7 @@
       $('bank-plan-label').textContent = mode === 'split' ? 'Остаток в рассрочку' : 'Банк и срок рассрочки';
       document.getElementById('cash-part-box').classList.toggle('hidden', mode !== 'split');
       document.getElementById('bank-part-box').classList.toggle('hidden', mode !== 'bank' && mode !== 'split');
-      document.getElementById('pay-qr-hint').classList.toggle('hidden', mode !== 'qr');
+      setQrTerminal(qrTerminal);
       updateClientRequired();
       recalculatePayment();
     }
@@ -6727,6 +6888,7 @@
       else if (paymentMode === 'bank') { bankBase = due; if (due <= 0 || !rateKey) valid = false; }
       else if (paymentMode === 'split') {
         cashPaid = num('input-cash-amount'); transferPaid = num('input-transfer-amount'); qrBase = num('input-qr-amount');
+        document.getElementById('pay-qr-box').classList.toggle('hidden', !qrBase);
         const rest = due - cashPaid - transferPaid - qrBase;
         $('split-base-remainder').textContent = fmt(rest);
         $('split-remainder-note').textContent = rest < 0 ? '— больше суммы чека' : rest === 0 ? '— всё распределено' : rateKey ? `— в рассрочку ${bankR.label}` : '— распределите или выберите рассрочку';
@@ -6748,7 +6910,7 @@
       if (credit) rows.push(row('Зачёт trade-in', '−' + fmt(credit), 'text-blue-700 font-semibold', 'text-blue-700'));
       if (cashPaid > 0) rows.push(row('Наличные', fmt(cashPaid)));
       if (transferPaid) rows.push(row('Перевод', fmt(transferPaid)));
-      if (qrPaid) rows.push(row(`QR / карта${qrR.markup ? ` (+${qrR.markup}%)` : ''}`, fmt(qrPaid)));
+      if (qrPaid) rows.push(row(`QR / карта, ${qrTerminal} POS${qrR.markup ? ` (+${qrR.markup}%)` : ''}`, fmt(qrPaid)));
       if (bankWithFee) rows.push(row(`Рассрочка ${escH(bankR.label)}${bankR.markup ? ` (+${bankR.markup}%)` : ''}`, fmt(bankWithFee)));
       document.getElementById('calc-rows').innerHTML = rows.join('');
       document.getElementById('calc-total-label').textContent = due < 0 ? 'Выдать клиенту разницу:' : credit ? 'Доплата клиента:' : 'Итого к оплате:';
@@ -6760,13 +6922,13 @@
       else { statusEl.className = 'text-[11px] font-medium text-emerald-700'; statusEl.textContent = 'Сумма сошлась'; }
 
       document.getElementById('btn-complete-sale').disabled = !valid;
-      return { baseTotal, cashPaid, transferPaid, qrBase, qrPaid, qrFee, qrMarkupPct: qrR.markup, qrCommPct: qrR.commission, bankBase, bankWithFee, instFee, bankFeeAmount, finalTotal, rateKey, bankLabel: bankR.label, markupPct: bankR.markup, commPct: bankR.commission, credit, due };
+      return { baseTotal, cashPaid, transferPaid, qrBase, qrPaid, qrFee, qrTerminal: qrPaid ? qrTerminal : '', qrMarkupPct: qrR.markup, qrCommPct: qrR.commission, bankBase, bankWithFee, instFee, bankFeeAmount, finalTotal, rateKey, bankLabel: bankR.label, markupPct: bankR.markup, commPct: bankR.commission, credit, due };
     }
     // Подпись оплаты для чека и журнала
     function payLabelOf(c, tiDoc) {
       const parts = [];
       if (c.cashPaid < 0) parts.push(`выдано клиенту ${fmt(-c.cashPaid)}`);
-      const list = [['Наличные', c.cashPaid > 0 ? c.cashPaid : 0], ['Перевод', c.transferPaid], ['QR / карта', c.qrPaid], [`Рассрочка ${c.bankLabel}`, c.bankWithFee]].filter(x => x[1] > 0);
+      const list = [['Наличные', c.cashPaid > 0 ? c.cashPaid : 0], ['Перевод', c.transferPaid], [`QR / карта ${c.qrTerminal || ''}`.trim(), c.qrPaid], [`Рассрочка ${c.bankLabel}`, c.bankWithFee]].filter(x => x[1] > 0);
       if (list.length === 1 && !tiDoc) parts.push(list[0][0]);
       else list.forEach(([l, v]) => parts.push(`${l} ${fmt(v)}`));
       return (tiDoc ? `Trade-in −${fmt(c.credit)}` + (parts.length ? ' + ' : '') : '') + parts.join(' + ');
@@ -6824,6 +6986,7 @@
         transferPaid: calc.transferPaid,
         qrPaid: calc.qrPaid,
         qrFee: calc.qrFee,
+        qrTerminal: calc.qrTerminal,
         qrMarkupPct: calc.qrMarkupPct,
         qrCommPct: calc.qrCommPct,
         bankWithFee: calc.bankWithFee,
@@ -7424,7 +7587,7 @@
       if (rrTab === 'sum') {
         const F = dayReport(iso);
         const zs = (db.shiftReports || []).filter(z => isoOf(new Date(parseDt(z.closedAt) || 0)) === iso);
-        body = `<div class="p-3 sm:p-4 space-y-3">${zs.map(z => `<div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs flex flex-wrap justify-between gap-2"><span>Смена ${escH((z.openedAt || '').split(' ')[1] || '')} — ${escH((z.closedAt || '').split(' ')[1] || '')}, закрыл(а) ${escH(z.closedBy || '')}</span><span class="font-semibold">${z.counted != null ? `пересчитано ${fmt(z.counted)} • ${z.counted === z.expected ? '<span class="text-emerald-700">сходится</span>' : `<span class="${z.counted > z.expected ? 'text-amber-700' : 'text-rose-700'}">${z.counted > z.expected ? 'излишек' : 'недостача'} ${fmt(Math.abs(z.counted - z.expected))}</span>`}` : 'касса не пересчитана'}</span></div>`).join('')}${reportHtml(F)}</div>`;
+        body = `<div class="p-3 sm:p-4 space-y-3">${zs.map(z => `<div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs flex flex-wrap items-center justify-between gap-2"><div><div class="font-semibold text-zinc-900">Смена ${escH((z.openedAt || '').split(' ')[1] || '')} — ${escH((z.closedAt || '').split(' ')[1] || '')}, закрыл(а) ${escH(z.closedBy || '')}</div><div class="text-zinc-500 mt-0.5">${z.startCash != null ? `начало дня ${fmt(z.startCash)} • конец дня ${fmt(z.endCash)} • ` : ''}${z.counted != null ? (z.counted === z.expected ? '<span class="text-emerald-700 font-semibold">касса сходится</span>' : `<span class="${z.counted > z.expected ? 'text-amber-700' : 'text-rose-700'} font-semibold">${z.counted > z.expected ? 'излишек' : 'недостача'} ${fmt(Math.abs(z.counted - z.expected))}</span>`) : 'касса не пересчитана'}</div></div>${z.startCash != null ? `<button onclick="printShiftReport('${z.id}')" class="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white font-semibold cursor-pointer">Печать смены</button>` : ''}</div>`).join('')}${reportHtml(F, { per: 'за день' })}</div>`;
       }
       if (rrTab === 'goods') body = table(`<th class="${th} w-8">N</th><th class="${th}">Номенклатура</th><th class="${th}">Характеристика</th><th class="${th} text-right">Количество</th><th class="${th}">Ед.</th><th class="${th} text-right">Цена</th><th class="${th} text-right">Сумма</th>`,
         goods.map((g, i) => `<tr><td class="${td} text-zinc-400">${i + 1}</td><td class="${td} font-semibold text-zinc-900">${escH(g.title)}${g.code ? `<div class="text-[10px] font-mono font-normal text-zinc-400">${escH(g.code)}</div>` : ''}</td><td class="${td} text-zinc-600">${escH(g.ch)}</td><td class="${td} text-right num">${g.qty.toLocaleString('ru-RU', { minimumFractionDigits: 3 })}</td><td class="${td} text-zinc-500">шт</td><td class="${td} text-right num whitespace-nowrap">${fmt(g.price)}</td><td class="${td} text-right font-semibold num whitespace-nowrap">${fmt(g.sum)}</td></tr>`).join(''),
@@ -7489,7 +7652,7 @@
         <tbody>${goods.map((g, i) => `<tr><td style="${c};text-align:center">${i + 1}</td><td style="${c}">${escH(g.title)}</td><td style="${c}">${escH(g.ch)}</td><td style="${c};text-align:center">${g.qty}</td><td style="${c};text-align:center">шт</td><td style="${c};text-align:right">${fmt(g.price)}</td><td style="${c};text-align:right">${fmt(g.sum)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td colspan="6" style="${c};text-align:right;font-weight:700">Итого:</td><td style="${c};text-align:right;font-weight:800">${fmt(r.revenue)}</td></tr></tfoot></table>
         ${(() => { const F = dayReport(iso); return `<div style="font-weight:800;margin:12px 0 4px">Оплата</div><table style="width:100%;border-collapse:collapse;font-size:11px">${reportPayRows(F).map(x => `<tr><td style="${c}">${x.l}${x.fee ? ` (удержание банка −${fmt(x.fee)})` : ''}</td><td style="${c};text-align:right">${x.v < 0 ? '−' : ''}${fmt(Math.abs(x.v))}</td><td style="${c};text-align:right">${x.v > 0 ? pct(x.v, F.total) : ''}</td></tr>`).join('')}</table>
-          <div style="margin-top:8px;font-size:11px">Возвраты: <b>${fmt(F.refunds)}</b>${F.tiCash ? ` • Выплачено за trade-in / скупку: <b>${fmt(F.tiCash)}</b>` : ''} • Наличные в кассе: <b>${fmt(F.expected)}</b> • На счёт: <b>${fmt(F.toAccount)}</b> • Без НДС</div>`; })()}
+          <div style="margin-top:8px;font-size:11px">Возвраты: <b>${fmt(F.refunds)}</b>${F.tiCash ? ` • Выплачено за trade-in / скупку: <b>${fmt(F.tiCash)}</b>` : ''} • Наличные за день: <b>${fmt(F.expected)}</b> • На счёт: <b>${fmt(F.toAccount)}</b> • Без НДС</div>`; })()}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;font-size:11px"><div>Кассир:<div style="border-bottom:1px solid #000;height:24px"></div></div><div>Руководитель:<div style="border-bottom:1px solid #000;height:24px"></div></div></div>`;
       closeGenModal();
       if (labelPrintCleanup) labelPrintCleanup();
