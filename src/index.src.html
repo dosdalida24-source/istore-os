@@ -51,6 +51,12 @@
     @keyframes aurora { 0% { transform: translate(0,0) scale(1); } 33% { transform: translate(6%, -4%) scale(1.08); } 66% { transform: translate(-5%, 5%) scale(.95); } 100% { transform: translate(0,0) scale(1); } }
     @keyframes shine { 0% { transform: translateX(-130%) skewX(-20deg); } 60%,100% { transform: translateX(230%) skewX(-20deg); } }
     @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(34,211,238,.55); } 100% { box-shadow: 0 0 0 12px rgba(34,211,238,0); } }
+    .pay-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px; padding: 8px 4px; border: 1.5px solid #e4e4e7; border-radius: 14px; background: #fff; color: #52525b; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s, background .15s, color .15s, box-shadow .15s; }
+    .pay-tile:hover { border-color: #a1a1aa; color: #18181b; }
+    .pay-tile svg { color: #a1a1aa; transition: color .15s; }
+    .pay-tile.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+    .pay-tile.active svg { color: #2563eb; }
+    .pay-tile-sm { min-height: 40px; flex-direction: row; }
     @keyframes gradientShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
     @keyframes spinSlow { to { transform: rotate(360deg); } }
     @keyframes scanLine { 0%,100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(26px); opacity: .5; } }
@@ -697,18 +703,18 @@
               <div class="card p-4 space-y-3">
                 <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">4. Способ оплаты</span>
 
-                <div class="grid grid-cols-3 sm:grid-cols-5 gap-1 bg-zinc-100 p-1 rounded-xl text-xs font-medium">
-                  <button id="pay-mode-cash" onclick="setPaymentMode('cash')" class="py-1.5 rounded-lg cursor-pointer">Наличные</button>
-                  <button id="pay-mode-transfer" onclick="setPaymentMode('transfer')" class="py-1.5 rounded-lg cursor-pointer">Перевод</button>
-                  <button id="pay-mode-qr" onclick="setPaymentMode('qr')" class="py-1.5 rounded-lg cursor-pointer">QR / карта</button>
-                  <button id="pay-mode-bank" onclick="setPaymentMode('bank')" class="py-1.5 rounded-lg cursor-pointer">Рассрочка</button>
-                  <button id="pay-mode-split" onclick="setPaymentMode('split')" class="py-1.5 rounded-lg cursor-pointer col-span-2 sm:col-span-1">Смешанная</button>
+                <div class="grid grid-cols-6 gap-2">
+                  <button id="pay-mode-cash" onclick="setPaymentMode('cash')" class="pay-tile col-span-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v.01M18 14.5v.01"/></svg><span>Наличные</span></button>
+                  <button id="pay-mode-transfer" onclick="setPaymentMode('transfer')" class="pay-tile col-span-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Перевод</span></button>
+                  <button id="pay-mode-qr" onclick="setPaymentMode('qr')" class="pay-tile col-span-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6" height="6" rx="1"/><rect x="14.5" y="3.5" width="6" height="6" rx="1"/><rect x="3.5" y="14.5" width="6" height="6" rx="1"/><path d="M14.5 14.5h2.5v2.5M20.5 14.5v.01M14.5 20.5h6v-3"/></svg><span>QR / карта</span></button>
+                  <button id="pay-mode-bank" onclick="setPaymentMode('bank')" class="pay-tile col-span-3"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Рассрочка</span></button>
+                  <button id="pay-mode-split" onclick="setPaymentMode('split')" class="pay-tile col-span-3"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5L12 3z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg><span>Смешанная</span></button>
                 </div>
                 <div id="pay-qr-box" class="hidden">
                   <label class="block text-xs text-zinc-600 mb-1">Терминал (QR, карта, Apple Pay)</label>
-                  <div class="grid grid-cols-2 gap-1 bg-zinc-100 p-1 rounded-xl text-xs font-medium">
-                    <button id="qr-term-Kaspi" onclick="setQrTerminal('Kaspi')" class="py-1.5 rounded-lg cursor-pointer">Kaspi POS</button>
-                    <button id="qr-term-Halyk" onclick="setQrTerminal('Halyk')" class="py-1.5 rounded-lg cursor-pointer">Halyk POS</button>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button id="qr-term-Kaspi" onclick="setQrTerminal('Kaspi')" class="pay-tile pay-tile-sm">Kaspi POS</button>
+                    <button id="qr-term-Halyk" onclick="setQrTerminal('Halyk')" class="pay-tile pay-tile-sm">Halyk POS</button>
                   </div>
                 </div>
 
@@ -6780,16 +6786,13 @@
     let qrTerminal = 'Kaspi';
     function setQrTerminal(t) {
       qrTerminal = t;
-      ['Kaspi', 'Halyk'].forEach(k => { const b = document.getElementById('qr-term-' + k); if (b) b.className = 'py-1.5 rounded-lg transition cursor-pointer ' + (k === t ? 'bg-white text-zinc-900 shadow-2xs font-semibold' : 'text-zinc-600'); });
+      ['Kaspi', 'Halyk'].forEach(k => { const b = document.getElementById('qr-term-' + k); if (b) b.classList.toggle('active', k === t); });
       const show = paymentMode === 'qr' || (paymentMode === 'split' && (Number(document.getElementById('input-qr-amount').value) || 0) > 0);
       document.getElementById('pay-qr-box').classList.toggle('hidden', !show);
     }
     function setPaymentMode(mode) {
       paymentMode = mode;
-      PAY_MODES.forEach(m => {
-        const b = document.getElementById('pay-mode-' + m);
-        b.className = 'py-1.5 rounded-lg transition cursor-pointer ' + (m === 'split' ? 'col-span-2 sm:col-span-1 ' : '') + (m === mode ? 'bg-white text-zinc-900 shadow-2xs font-semibold' : 'text-zinc-600');
-      });
+      PAY_MODES.forEach(m => document.getElementById('pay-mode-' + m).classList.toggle('active', m === mode));
       const sel = document.getElementById('select-bank-plan');
       sel.querySelectorAll('.split-only').forEach(o => { o.hidden = mode !== 'split'; o.disabled = mode !== 'split'; });
       if (mode === 'split') { sel.value = ''; ['input-cash-amount', 'input-transfer-amount', 'input-qr-amount'].forEach(id => document.getElementById(id).value = ''); }
