@@ -3262,7 +3262,7 @@
         const sim = x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : '';
         let g = groups.get(key);
         if (g) { g.qty += x.qty; g.minPrice = Math.min(g.minPrice, x.retail); g.maxPrice = Math.max(g.maxPrice, x.retail); if (!g.photo && x.photo) g.photo = x.photo; g.ts = Math.max(g.ts, x.ts || 0); }
-        else { g = { ...x, gkey: key, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0, variants: {} }; groups.set(key, g); }
+        else { g = { ...x, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0, variants: {} }; groups.set(key, g); }
         const v = g.variants[sim] || (g.variants[sim] = { sim, qty: 0, min: x.retail, max: x.retail });
         v.qty += x.qty; v.min = Math.min(v.min, x.retail); v.max = Math.max(v.max, x.retail);
       });
@@ -3272,48 +3272,6 @@
         if (vs.length > 1) g.meta = (g.meta || '').split(' • ').filter(t => !/sim/i.test(t)).join(' • ');
         return g;
       });
-    }
-
-    // Начальник меняет цену модели прямо на витрине: у всех штук в наличии (проданные не меняются)
-    function sfGroupStock(key) {
-      return db.stock.filter(x => x.qty > 0 && !x.defect && [x.cat, x.title.toLowerCase(), x.cond, x.cond === 'used' ? x.id : ''].join('|') === key);
-    }
-    function sfSimOf(x) { return x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : ''; }
-    function openSfPrice(key) {
-      if (!isAdmin()) return;
-      const items = sfGroupStock(key);
-      if (!items.length) return;
-      const vars = [...new Set(items.map(sfSimOf))];
-      const rows = vars.map((v, i) => {
-        const its = items.filter(x => sfSimOf(x) === v);
-        const cur = Math.max(...its.map(x => x.retail || 0));
-        return `<div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">${escH(v || 'Цена')} • ${its.reduce((a, x) => a + x.qty, 0)} шт.</label>
-          <input id="sfp-${i}" type="number" min="0" value="${cur}" class="w-full px-3 py-2 text-sm font-bold border border-zinc-300 rounded-xl" /></div>`;
-      }).join('');
-      openGenModal(`${modalHead('Изменить цену', escH(items[0].title))}
-        <div class="p-5 space-y-3">${rows}
-          <p class="text-[11px] text-zinc-500">Цена меняется у всех штук в наличии. Проданные и отчёты не меняются.</p>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Отмена</button>
-            <button data-k="${escH(key)}" onclick="saveSfPrice(this.dataset.k)" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Сохранить</button>
-          </div>
-        </div>`);
-    }
-    function saveSfPrice(key) {
-      if (!isAdmin()) return;
-      const items = sfGroupStock(key);
-      const vars = [...new Set(items.map(sfSimOf))];
-      const prices = vars.map((v, i) => Math.round(Number($('sfp-' + i).value) || 0));
-      if (prices.some(p => p <= 0)) return notify('Укажите цену', true);
-      let n = 0; const log = [];
-      vars.forEach((v, i) => {
-        items.filter(x => sfSimOf(x) === v).forEach(x => { if (x.retail !== prices[i]) { log.push(`${fmt(x.retail || 0)} → ${fmt(prices[i])}`); x.retail = prices[i]; n++; } });
-      });
-      if (vars.length === 1) { const nomIds = new Set(items.map(x => x.nomId).filter(Boolean)); (db.nomenclature || []).forEach(m => { if (nomIds.has(m.id)) m.retail = prices[0]; }); }
-      closeGenModal();
-      if (!n) return notify('Цена не изменилась');
-      logEvent('stock', 'Изменение цены', `«${items[0].title}»${vars.length > 1 ? '' : ''}: ${[...new Set(log)].join(', ')}`);
-      persist(); renderStorefront(); notify('Цена изменена');
     }
 
     function renderStorefront() {
@@ -3407,7 +3365,6 @@
               <div class="text-[10px] uppercase tracking-wider text-blue-200/50">Цена</div>
               <div class="font-display text-lg text-white num">${price}</div>
             </div>
-            ${isAdmin() ? `<button data-k="${escH(item.gkey)}" onclick="openSfPrice(this.dataset.k)" class="px-3 py-2 rounded-xl sf-chip text-xs font-semibold cursor-pointer">Цена</button>` : ''}
             <button data-title="${escH(item.title)}" onclick="askAiAboutItem(this.dataset.title)" class="px-3.5 py-2 rounded-xl sf-chip text-xs font-semibold cursor-pointer">Узнать</button>
           </div>`;
         grid.appendChild(card);
@@ -6117,16 +6074,37 @@
       item.imei2 = $('edit-st-imei2').value.trim();
       item.serial = $('edit-st-serial').value.trim().toUpperCase();
       item.cost = Math.max(0, Number($('edit-st-cost').value) || 0);
-      item.retail = Math.max(0, Number($('edit-st-retail').value) || 0);
+      const newRetail = Math.max(0, Number($('edit-st-retail').value) || 0);
+      const oldRetail = item.retail;
+      item.retail = newRetail;
+      const spread = newRetail !== oldRetail ? applyRetailEverywhere(item, newRetail) : 0;
       const newPhoto = editPhotoValue();
       if (newPhoto !== editStockSnapshot.photo || $('edit-st-photo-model').checked !== !item.photo) {
         if ($('edit-st-photo-model').checked) { setModelPhoto(photoKey(item), newPhoto, photoLabelOf(item)); item.photo = ''; }
         else item.photo = newPhoto;
       }
       logEvent('stock', 'Редактирование карточки товара', `${item.imei}: было «${before}» → стало «${item.title}, ${fmt(item.cost)} / ${fmt(item.retail)}, ${item.qty} шт.»`);
+      if (spread) logEvent('stock', 'Изменение цены', `«${item.title}»: ${fmt(oldRetail)} → ${fmt(newRetail)}, ещё ${spread} шт. в наличии и накладные`);
+      persist();
       closeEditStockModal();
       renderStockView();
-      notify('Изменения сохранены');
+      notify(spread ? `Цена изменена: ${spread + item.qty} шт. в наличии и в накладных` : 'Изменения сохранены');
+    }
+    // Новая цена: у всех таких же товаров в наличии (та же модель, состояние, SIM) и в строках накладных.
+    // Проданные товары, чеки и отчёты не меняются — у них своя цена в продаже.
+    function applyRetailEverywhere(item, price) {
+      const simOf = x => x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : '';
+      const same = item.cond === 'used' ? [item] : db.stock.filter(x => x.qty > 0 && !x.defect && x.cat === item.cat && x.cond === item.cond && x.title.toLowerCase() === item.title.toLowerCase() && simOf(x) === simOf(item));
+      if (!same.includes(item)) same.push(item);
+      let n = 0;
+      same.forEach(x => { if (x !== item && x.retail !== price) { x.retail = price; n += x.qty; } });
+      const ids = new Set(same.map(x => x.id));
+      (db.docs || []).forEach(d => (d.lines || []).forEach(l => {
+        const hit = l.stockId ? ids.has(l.stockId) : (l.units || []).some(u => ids.has(u.stockId));
+        if (hit) l.retail = price;
+      }));
+      if (item.nomId && item.cat !== 'iphone') { const nm = nomById(item.nomId); if (nm) nm.retail = price; }
+      return n;
     }
     function removeStock(id) {
       const item = db.stock.find(x => x.id === id);
