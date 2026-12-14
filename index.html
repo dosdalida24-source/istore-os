@@ -1358,6 +1358,7 @@
                   </select>
                 </div>
               </div>
+              <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer"><input id="st-show-qty" type="checkbox" onchange="db.storefrontCfg.showQty = this.checked; persist(); renderStorefront(); notify('Сохранено')" class="accent-blue-600 w-4 h-4" />Показывать остатки (шт.) на витрине</label>
               <div class="flex flex-wrap items-center gap-2">
                 <button onclick="saveStorefrontStudio()" class="px-4 py-2 bg-zinc-900 text-white text-xs font-semibold rounded-xl cursor-pointer">
                   Применить дизайн витрины
@@ -1754,7 +1755,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261213182709';
+    const BUILD_ID = '20261214115109';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -2548,6 +2549,7 @@
       cart = [];
       clearSession();
       $('app-shell').classList.add('hidden');
+      renderStorefront();
       openStaffAuth();
     }
 
@@ -2863,10 +2865,10 @@
         const c = d.storefrontCfg || {};
         return {
           cfg: { brandName: c.brandName, heroTitle: c.heroTitle, heroDesc: c.heroDesc, address: c.address, phone: c.phone, heroTheme: c.heroTheme, gridCols: c.gridCols, aiWelcome: c.aiWelcome, aiExtra: c.aiExtra,
-            faq: c.faq || [], tiPublic: c.tiPublic !== false,
+            faq: c.faq || [], tiPublic: c.tiPublic !== false, showQty: c.showQty !== false,
             banks: Object.values(d.bankRates || {}).map(b => ({ label: b.label, markup: Number(b.markup) || 0 })),
             tiRows: c.tiPublic !== false && d.tradeIn ? d.tradeIn.rows.map(r => ({ model: r.model, sim: r.sim, prices: r.prices })) : null },
-          items: (d.stock || []).filter(x => x.qty > 0 && !x.defect).map(x => ({ id: x.id, cat: x.cat, title: x.title, meta: x.meta, cond: x.cond, color: x.color, battery: x.battery, qty: x.qty, retail: x.retail, photo: x.photo || '', ts: x.ts || 0 })),
+          items: (d.stock || []).filter(x => x.qty > 0 && !x.defect).map(x => ({ id: x.id, cat: x.cat, title: x.title, meta: x.meta, cond: x.cond, color: x.color, battery: x.battery, qty: x.qty, retail: x.retail, photo: x.photo || '', ts: x.ts || 0, ...(c.showQty === false ? { qty: 1 } : {}) })),
           photos: (() => { const keys = new Set((d.stock || []).filter(x => x.qty > 0).map(photoKey)); const o = {}; (d.modelPhotos || []).forEach(p => { if (keys.has(p.id)) o[p.id] = p.src; }); return o; })()
         };
       },
@@ -3249,6 +3251,7 @@
       renderStorefront();
     }
 
+    function sfShowQty() { return db.storefrontCfg.showQty !== false; }
     function storefrontItems() {
       // Одинаковые модели (по названию + состоянию) показываем одной карточкой
       const groups = new Map();
@@ -3259,7 +3262,7 @@
         const sim = x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : '';
         let g = groups.get(key);
         if (g) { g.qty += x.qty; g.minPrice = Math.min(g.minPrice, x.retail); g.maxPrice = Math.max(g.maxPrice, x.retail); if (!g.photo && x.photo) g.photo = x.photo; g.ts = Math.max(g.ts, x.ts || 0); }
-        else { g = { ...x, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0, variants: {} }; groups.set(key, g); }
+        else { g = { ...x, gkey: key, minPrice: x.retail, maxPrice: x.retail, ts: x.ts || 0, variants: {} }; groups.set(key, g); }
         const v = g.variants[sim] || (g.variants[sim] = { sim, qty: 0, min: x.retail, max: x.retail });
         v.qty += x.qty; v.min = Math.min(v.min, x.retail); v.max = Math.max(v.max, x.retail);
       });
@@ -3269,6 +3272,48 @@
         if (vs.length > 1) g.meta = (g.meta || '').split(' • ').filter(t => !/sim/i.test(t)).join(' • ');
         return g;
       });
+    }
+
+    // Начальник меняет цену модели прямо на витрине: у всех штук в наличии (проданные не меняются)
+    function sfGroupStock(key) {
+      return db.stock.filter(x => x.qty > 0 && !x.defect && [x.cat, x.title.toLowerCase(), x.cond, x.cond === 'used' ? x.id : ''].join('|') === key);
+    }
+    function sfSimOf(x) { return x.cat === 'iphone' ? ((x.meta || '').split(' • ').find(t => /sim/i.test(t)) || '').trim() : ''; }
+    function openSfPrice(key) {
+      if (!isAdmin()) return;
+      const items = sfGroupStock(key);
+      if (!items.length) return;
+      const vars = [...new Set(items.map(sfSimOf))];
+      const rows = vars.map((v, i) => {
+        const its = items.filter(x => sfSimOf(x) === v);
+        const cur = Math.max(...its.map(x => x.retail || 0));
+        return `<div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">${escH(v || 'Цена')} • ${its.reduce((a, x) => a + x.qty, 0)} шт.</label>
+          <input id="sfp-${i}" type="number" min="0" value="${cur}" class="w-full px-3 py-2 text-sm font-bold border border-zinc-300 rounded-xl" /></div>`;
+      }).join('');
+      openGenModal(`${modalHead('Изменить цену', escH(items[0].title))}
+        <div class="p-5 space-y-3">${rows}
+          <p class="text-[11px] text-zinc-500">Цена меняется у всех штук в наличии. Проданные и отчёты не меняются.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Отмена</button>
+            <button data-k="${escH(key)}" onclick="saveSfPrice(this.dataset.k)" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Сохранить</button>
+          </div>
+        </div>`);
+    }
+    function saveSfPrice(key) {
+      if (!isAdmin()) return;
+      const items = sfGroupStock(key);
+      const vars = [...new Set(items.map(sfSimOf))];
+      const prices = vars.map((v, i) => Math.round(Number($('sfp-' + i).value) || 0));
+      if (prices.some(p => p <= 0)) return notify('Укажите цену', true);
+      let n = 0; const log = [];
+      vars.forEach((v, i) => {
+        items.filter(x => sfSimOf(x) === v).forEach(x => { if (x.retail !== prices[i]) { log.push(`${fmt(x.retail || 0)} → ${fmt(prices[i])}`); x.retail = prices[i]; n++; } });
+      });
+      if (vars.length === 1) { const nomIds = new Set(items.map(x => x.nomId).filter(Boolean)); (db.nomenclature || []).forEach(m => { if (nomIds.has(m.id)) m.retail = prices[0]; }); }
+      closeGenModal();
+      if (!n) return notify('Цена не изменилась');
+      logEvent('stock', 'Изменение цены', `«${items[0].title}»${vars.length > 1 ? '' : ''}: ${[...new Set(log)].join(', ')}`);
+      persist(); renderStorefront(); notify('Цена изменена');
     }
 
     function renderStorefront() {
@@ -3309,6 +3354,7 @@
       const sort = $('store-sort').value || 'default';
       const all = storefrontItems();
       $('sf-stat-count').textContent = all.reduce((s, x) => s + x.qty, 0);
+      $('sf-stat-count').parentElement.classList.toggle('hidden', !sfShowQty());
 
       // Разделы витрины по типам устройств из справочника (Планшеты, Ноутбуки…)
       const devTypes = [...new Set(all.filter(x => x.cat === 'other').map(devTypeOf))];
@@ -3350,17 +3396,18 @@
           <div class="space-y-1.5 px-1 flex-1">
             <div class="flex items-center justify-between gap-2">
               <span class="px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeCls}">${badge}</span>
-              <span class="text-[11px] text-emerald-300 font-semibold inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${item.qty} шт.</span>
+              <span class="text-[11px] text-emerald-300 font-semibold inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${sfShowQty() ? item.qty + ' шт.' : 'В наличии'}</span>
             </div>
             <h3 class="font-bold text-[15px] text-white leading-snug">${escH(item.title)}</h3>
             ${(() => { const m = (item.meta || '').split(' • ').filter(x => !/^(аксессуар|устройство)$/i.test(x.trim())).join(' • '); return m ? `<p class="text-xs text-blue-200/60 line-clamp-2">${escH(m)}</p>` : ''; })()}
-            ${(item.variantList || []).length > 1 ? `<div class="mt-2 space-y-1">${item.variantList.map(v => `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-xs"><span class="text-blue-100 font-medium">${escH(v.sim || 'Другое')}</span><span class="text-blue-200/70 whitespace-nowrap">${v.qty} шт. • <b class="text-white num">${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</b></span></div>`).join('')}</div>` : ''}
+            ${(item.variantList || []).length > 1 ? `<div class="mt-2 space-y-1">${item.variantList.map(v => `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-xs"><span class="text-blue-100 font-medium">${escH(v.sim || 'Другое')}</span><span class="text-blue-200/70 whitespace-nowrap">${sfShowQty() ? v.qty + ' шт. • ' : ''}<b class="text-white num">${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</b></span></div>`).join('')}</div>` : ''}
           </div>
           <div class="pt-3 px-1 border-t border-white/10 flex items-center justify-between gap-2">
             <div>
               <div class="text-[10px] uppercase tracking-wider text-blue-200/50">Цена</div>
               <div class="font-display text-lg text-white num">${price}</div>
             </div>
+            ${isAdmin() ? `<button data-k="${escH(item.gkey)}" onclick="openSfPrice(this.dataset.k)" class="px-3 py-2 rounded-xl sf-chip text-xs font-semibold cursor-pointer">Цена</button>` : ''}
             <button data-title="${escH(item.title)}" onclick="askAiAboutItem(this.dataset.title)" class="px-3.5 py-2 rounded-xl sf-chip text-xs font-semibold cursor-pointer">Узнать</button>
           </div>`;
         grid.appendChild(card);
@@ -3486,8 +3533,8 @@
       const wa = cWa(`Здравствуйте! Интересует ${g.title}${vars.length === 1 ? ' (' + vars[0].sim + ')' : ''}, ${cPrice(g)}. Есть в наличии?`);
       const q = encodeURIComponent(g.title);
       return `<div class="mt-2 rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
-        <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[13px] font-semibold text-white leading-snug">${escH(g.title)}</div><div class="text-[11px] text-blue-200/70">${escH(badge)} • ${g.qty} шт.</div></div><div class="text-[13px] font-bold text-white whitespace-nowrap num">${cPrice(g)}</div></div>
-        ${vars.length > 1 ? `<div class="mt-1.5 space-y-0.5">${vars.map(v => `<div class="flex justify-between text-[11px] text-blue-100/80"><span>${escH(v.sim)}</span><span class="num">${v.qty} шт. • ${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></div>`).join('')}</div>` : vars.length === 1 ? `<div class="text-[11px] text-blue-100/70 mt-0.5">${escH(vars[0].sim)}</div>` : ''}
+        <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[13px] font-semibold text-white leading-snug">${escH(g.title)}</div><div class="text-[11px] text-blue-200/70">${escH(badge)}${sfShowQty() ? ' • ' + g.qty + ' шт.' : ''}</div></div><div class="text-[13px] font-bold text-white whitespace-nowrap num">${cPrice(g)}</div></div>
+        ${vars.length > 1 ? `<div class="mt-1.5 space-y-0.5">${vars.map(v => `<div class="flex justify-between text-[11px] text-blue-100/80"><span>${escH(v.sim)}</span><span class="num">${sfShowQty() ? v.qty + ' шт. • ' : ''}${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></div>`).join('')}</div>` : vars.length === 1 ? `<div class="text-[11px] text-blue-100/70 mt-0.5">${escH(vars[0].sim)}</div>` : ''}
         <div class="flex flex-wrap gap-1.5 mt-2">
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Заказать в WhatsApp</a>` : ''}
           ${g.cat === 'iphone' ? `<button onclick="sendQuickAiQuestion(decodeURIComponent('${q}') + ' в рассрочку')" class="px-2.5 py-1 rounded-lg sf-chip text-[11px] font-semibold cursor-pointer">Рассрочка</button>` : ''}
@@ -3611,7 +3658,7 @@
           cctx.f = { ...f }; cctx.lastGroups = [target];
           const ask = v => `${target.title} ${v.sim} в рассрочку${f.months ? ' на ' + f.months + ' месяцев' : ''}`;
           html = P(`${target.title} есть в ${tv.length} вариантах. Какой посчитать?`) +
-            `<div class="mt-2 space-y-1.5">${tv.map(v => `<button onclick="sendQuickAiQuestion(decodeURIComponent('${encodeURIComponent(ask(v))}'))" class="w-full flex justify-between gap-2 px-3 py-2 rounded-xl sf-chip text-[12px] cursor-pointer text-left"><span class="font-semibold">${escH(v.sim)}</span><span class="num whitespace-nowrap">${v.qty} шт. • ${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></button>`).join('')}</div>`;
+            `<div class="mt-2 space-y-1.5">${tv.map(v => `<button onclick="sendQuickAiQuestion(decodeURIComponent('${encodeURIComponent(ask(v))}'))" class="w-full flex justify-between gap-2 px-3 py-2 rounded-xl sf-chip text-[12px] cursor-pointer text-left"><span class="font-semibold">${escH(v.sim)}</span><span class="num whitespace-nowrap">${sfShowQty() ? v.qty + ' шт. • ' : ''}${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></button>`).join('')}</div>`;
           return { html, chips: tv.map(v => `${v.sim} в рассрочку`) };
         }
         const plans = cInstallment(target.min, f.months);
@@ -3691,8 +3738,8 @@
         if (cheapest) head = 'Самые доступные сейчас:';
         else if (priciest) head = 'Топовые модели в наличии:';
         else if (r.relaxed) head = `Точно такого нет, но есть ${r.relaxed}:`;
-        else if (hasModelFilter(f)) head = `Да, есть: ${total} шт.`;
-        else head = `В наличии ${total} шт., ${groups.length} ${plural(groups.length, 'позиция', 'позиции', 'позиций')}${f.max ? ` до ${fmt(f.max)}` : ''}:`;
+        else if (hasModelFilter(f)) head = sfShowQty() ? `Да, есть: ${total} шт.` : 'Да, есть:';
+        else head = `В наличии${sfShowQty() ? ' ' + total + ' шт.,' : ':'} ${groups.length} ${plural(groups.length, 'позиция', 'позиции', 'позиций')}${f.max ? ` до ${fmt(f.max)}` : ''}:`;
         const info = f.gen && !r.relaxed && !cheapest && !priciest ? `\n${cModelInfo(f.gen, f.tier)}.` : '';
         html = P(head + info) + cList(groups, cheapest || priciest ? 3 : 4);
         const g0 = groups[0];
@@ -8006,6 +8053,7 @@
     function renderFaq() {
       const list = db.storefrontCfg.faq || [];
       $('st-ti-public').checked = db.storefrontCfg.tiPublic !== false;
+      $('st-show-qty').checked = db.storefrontCfg.showQty !== false;
       $('st-faq').innerHTML = list.length ? list.map((f, i) => `
         <div class="p-2.5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1.5">
           <div class="flex gap-2"><input value="${escH(f.q)}" onchange="db.storefrontCfg.faq[${i}].q = this.value; persist()" placeholder="Слова в вопросе через запятую: доставка, привезти" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white" /><button type="button" onclick="db.storefrontCfg.faq.splice(${i}, 1); persist(); renderFaq()" class="w-8 shrink-0 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer">✕</button></div>
