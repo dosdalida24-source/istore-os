@@ -6859,6 +6859,10 @@
       (z.expenses || []).forEach(e => out.push([e.type, e.sum, e.name, e.pay]));
       R.rets.forEach(r => { const sl = db.sales.find(x => x.id === r.saleId); const cash = sl && sl.totalPaid ? saleCashPart(sl) / sl.totalPaid >= 0.5 : true; out.push(['Возврат', r.refundAmount || 0, `${r.saleNum || ''} ${r.itemsSummary || ''}`.trim(), cash ? 'Нал' : 'Безнал']); });
       R.tiPays.forEach(d => out.push([isBuyout(d) ? 'Скупка' : 'Trade-in', d.paid || 0, tradeInTitle(d), TI_SRC_SHORT[tiSrcOf(d)]]));
+      // trade-in в зачёт покупки: денег из кассы нет, но в отчёте должен быть виден
+      const zt0 = parseDt(z.openedAt), zt1 = parseDt(z.closedAt) + 60000;
+      db.docs.filter(d => d.type === 'tradein' && d.status === 'posted' && d.payoutMode === 'credit' && (d.shiftOpenedAt === z.openedAt || (() => { const ts = parseDt(d.postedAt || d.createdAt); return ts >= zt0 && ts < zt1; })()))
+        .forEach(d => out.push(['Trade-in', d.paid || 0, tradeInTitle(d) + (d.creditSaleNum ? ' • чек ' + d.creditSaleNum : ''), 'Зачёт']));
       if (R.change) out.push(['Trade-in', R.change, 'Разница клиенту', 'Нал']);
       while (out.length < 5) out.push(['', 0, '', '']);
       const date = (z.closedAt || '').split(' ')[0];
@@ -6868,7 +6872,8 @@
       Object.entries(R.term).filter(([k]) => k !== 'Kaspi' && k !== 'Halyk').forEach(([k, v]) => bottom.push([k, v]));
       bottom.push(['Инкассация (Сейф)', z.collect || 0], ['Излишек', z.diff > 0 ? z.diff : 0], ['Недостача', z.diff < 0 ? -z.diff : 0]);
       // высота строк подбирается так, чтобы отчёт занял ровно один лист A4
-      const rows = 5 + 2 + 2 + out.length + bottom.length, dense = rows > 24;
+      const wraps = out.filter(r => String(r[2] || '').length > 34).length;
+      const rows = 5 + 2 + 2 + out.length + bottom.length + wraps, dense = rows > 22;
       const fs = word ? (dense ? '10.5pt' : '12pt') : (dense ? '13px' : '16px'), pad = word ? (dense ? '2pt 6pt' : '4pt 7pt') : (dense ? '3px 10px' : '6px 12px');
       const gap = word ? (dense ? '9pt' : '14pt') : (dense ? '14px' : '22px');
       const rh = word ? Math.max(13, Math.min(22, Math.floor(540 / rows))) + 'pt' : Math.max(20, Math.min(38, Math.floor(760 / rows))) + 'px';
