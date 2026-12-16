@@ -1055,6 +1055,7 @@
             <div class="font-bold text-sm">Оценка устройства клиента</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Модель</span><select id="ti-model" onchange="tiCalc()" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"></select></label>
+              <label id="ti-model-other-wrap" class="block hidden sm:col-span-2"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Какая модель</span><input id="ti-model-other" oninput="tiFillColors(this.value)" placeholder="Например: iPhone 18 Pro 256GB" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" /></label>
               <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">SIM</span><select id="ti-sim" onchange="tiCalc()" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"><option value="any">Общая цена</option><option value="esim">Только eSIM</option><option value="sim">SIM + eSIM</option></select></label>
               <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Аккумулятор, %</span><input id="ti-batt" type="number" min="0" max="100" value="90" oninput="tiCalc()" placeholder="90" inputmode="numeric" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white" /></label>
               <label class="block"><span class="block text-[11px] font-semibold text-zinc-500 mb-1">Состояние</span><select id="ti-special" onchange="tiCalc()" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white"><option value="">Обычное состояние</option><option value="6">100% АКБ, до 50 циклов</option><option value="7">Новый, запечатан (NEW)</option></select></label>
@@ -1062,6 +1063,7 @@
             <div id="ti-result" class="text-sm"></div>
             <div id="ti-accept" class="hidden space-y-2.5 pt-3 border-t border-zinc-200">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label id="ti-agree-box" class="hidden sm:col-span-2 flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer"><input id="ti-agree" type="checkbox" class="accent-amber-600 w-5 h-5 mt-0.5" /><span class="text-xs"><b class="text-amber-900">Цена согласована с начальником</b><br><span class="text-amber-800/80">Начальнику придёт сообщение в Telegram с суммой и кто принял.</span></span></label>
                 <label class="text-xs text-zinc-600">Выкупаем за (₸)<input id="ti-offer" type="number" min="0" oninput="tiCheckOffer()" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">Цена продажи (₸)<input id="ti-retail" type="number" min="0" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-bold" /></label>
                 <label class="text-xs text-zinc-600">IMEI (15 цифр)<input id="ti-imei" inputmode="numeric" maxlength="15" oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)" class="mt-1 w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white font-mono" /></label>
@@ -1171,9 +1173,10 @@
         </section>
 
         <section id="sec-history" class="smooth-panel hidden space-y-4">
-          <div class="card p-1.5 sm:p-2 grid grid-cols-2 sm:flex gap-1">
+          <div class="card p-1.5 sm:p-2 grid grid-cols-3 sm:flex gap-1">
             <button id="htab-sales" onclick="switchHistTab('sales')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Продажи</button>
-            <button id="htab-rr" onclick="switchHistTab('rr')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Розничные отчёты</span><span class="hidden sm:inline">Отчёты о розничных продажах</span></button>
+            <button id="htab-rr" onclick="switchHistTab('rr')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"><span class="sm:hidden">Отчёты</span><span class="hidden sm:inline">Отчёты о розничных продажах</span></button>
+            <button id="htab-z" onclick="switchHistTab('z')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">Архив смен</button>
           </div>
           <div id="hist-sales" class="space-y-4">
           <div class="card p-4 space-y-3">
@@ -1231,6 +1234,20 @@
               <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">По</label><input id="rr-to" type="date" onchange="renderRetailReports()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" /></div>
             </div>
             <div id="rr-list" class="card overflow-hidden"></div>
+          </div>
+          <div id="hist-z" class="space-y-4 hidden">
+            <div class="card p-4 flex flex-wrap items-end gap-2.5">
+              <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">С</label><input id="z-from" type="date" onchange="renderShiftArchive()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" /></div>
+              <div><label class="block text-[11px] font-semibold text-zinc-500 mb-1">По</label><input id="z-to" type="date" onchange="renderShiftArchive()" class="px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white" /></div>
+              <div class="flex gap-1.5">
+                <button onclick="setZRange('7')" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold cursor-pointer">7 дней</button>
+                <button onclick="setZRange('month')" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold cursor-pointer">Месяц</button>
+                <button onclick="setZRange('all')" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold cursor-pointer">Всё</button>
+              </div>
+              <button onclick="exportShiftArchive()" class="sm:ml-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Скачать Excel</button>
+            </div>
+            <div id="z-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+            <div id="z-list" class="card overflow-hidden"></div>
           </div>
         </section>
 
@@ -3164,7 +3181,7 @@
       switch (currentSection) {
         case 'dashboard': renderDashboard(); break;
         case 'stock': if (!typing) renderStockView(); break;
-        case 'history': if (!typing) (histTab === 'rr' ? renderRetailReports() : renderSalesHistory()); break;
+        case 'history': if (!typing) (histTab === 'rr' ? renderRetailReports() : histTab === 'z' ? renderShiftArchive() : renderSalesHistory()); break;
         case 'nomenclature': if (!typing) renderNomenclature(); break;
         case 'sales': renderPosCatalog(); renderShiftExtra(); if (!typing) renderPosReceipts(); break;
         case 'employees': renderEmployees(); break;
@@ -7505,12 +7522,89 @@
     let histTab = 'sales';
     function switchHistTab(t) {
       histTab = t;
-      ['sales', 'rr'].forEach(k => {
+      ['sales', 'rr', 'z'].forEach(k => {
         $('hist-' + k).classList.toggle('hidden', k !== t);
         $('htab-' + k).className = `px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${k === t ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
       });
       if (t === 'sales') renderSalesHistory();
+      else if (t === 'z') { if (!$('z-from').value) setZRange('month'); else renderShiftArchive(); }
       else { if (!$('rr-from').value) { $('rr-from').value = monthStartIso(); $('rr-to').value = todayIso(); } renderRetailReports(); }
+    }
+    // ======== АРХИВ СМЕН: все закрытия смен, печать и Excel ========
+    function setZRange(k) {
+      const t = todayIso();
+      $('z-to').value = t;
+      $('z-from').value = k === '7' ? isoOf(new Date(Date.now() - 6 * 86400000)) : k === 'all' ? '' : monthStartIso();
+      renderShiftArchive();
+    }
+    function zInRange() {
+      const from = $('z-from').value || '2000-01-01', to = $('z-to').value || '2999-12-31';
+      dedupeShiftReports(db);
+      return (db.shiftReports || []).filter(z => { const iso = isoOf(new Date(zTime(z) || 0)); return iso >= from && iso <= to; })
+        .sort((a, b) => zTime(b) - zTime(a));
+    }
+    function zExpCash(z) { return (z.expenses || []).filter(e => e.pay === 'Нал').reduce((a, e) => a + (Number(e.sum) || 0), 0); }
+    function renderShiftArchive() {
+      const list = zInRange();
+      const sum = f => list.reduce((a, z) => a + (f(z) || 0), 0);
+      const short = sum(z => z.counted != null && z.diff < 0 ? -z.diff : 0), over = sum(z => z.counted != null && z.diff > 0 ? z.diff : 0);
+      const tile = (l, v, sub, cls = 'text-zinc-900') => `<div class="card p-3 sm:p-4 min-w-0"><div class="text-[11px] text-zinc-500 truncate">${l}</div><div class="text-[17px] sm:text-xl font-extrabold num mt-1 whitespace-nowrap ${cls}">${v}</div>${sub ? `<div class="text-[11px] text-zinc-400 mt-0.5 truncate">${sub}</div>` : ''}</div>`;
+      $('z-summary').innerHTML = tile('Смен', list.length, list.filter(z => z.auto).length ? `${list.filter(z => z.auto).length} закрыто автоматически` : 'все закрыты вручную')
+        + tile('Наличные за смены', fmt(sum(z => z.shiftCash)), 'итого по сменам')
+        + tile('Инкассация', fmt(sum(z => z.collect)), 'сдано в сейф')
+        + (list.some(z => z.counted != null)
+          ? tile('Недостача / излишек', (short ? '−' + fmt(short) : '0 ₸') + (over ? ' / +' + fmtShort(over) : ''), short || over ? 'по пересчёту кассы' : 'касса сходилась', short ? 'text-rose-700' : over ? 'text-amber-700' : 'text-emerald-700')
+          : tile('Недостача / излишек', '—', 'кассу не пересчитывали', 'text-zinc-400'));
+      if (!list.length) { $('z-list').innerHTML = '<div class="p-10 text-center text-xs text-zinc-400">За период закрытых смен нет</div>'; return; }
+      const res = z => z.counted == null ? '<span class="text-zinc-400">не пересчитана</span>' : z.diff === 0 ? '<span class="text-emerald-700 font-semibold">сходится</span>' : `<span class="${z.diff > 0 ? 'text-amber-700' : 'text-rose-700'} font-semibold">${z.diff > 0 ? 'излишек +' : 'недостача −'}${fmt(Math.abs(z.diff))}</span>`;
+      const tm = t => (t || '').split(' ')[1] ? (t || '').split(' ')[1].slice(0, 5) : '';
+      const pbtn = z => `<button onclick="printShiftReport('${z.id}')" class="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-semibold cursor-pointer">Печать</button>`;
+      const th = 'py-2.5 px-3 font-semibold', td = 'py-2.5 px-3';
+      $('z-list').innerHTML = `<div class="hidden lg:block overflow-x-auto"><table class="w-full text-xs">
+        <thead><tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide text-zinc-500 text-left">
+          <th class="${th} pl-4">Дата</th><th class="${th}">Смена</th><th class="${th}">Закрыл(а)</th><th class="${th} text-right">Начало дня</th><th class="${th} text-right">Наличные за смену</th><th class="${th} text-right">Расходы</th><th class="${th} text-right">Инкассация</th><th class="${th}">Касса</th><th class="${th} text-right">Конец дня</th><th class="${th}"></th></tr></thead>
+        <tbody class="divide-y divide-zinc-100">${list.map(z => `<tr class="hover:bg-zinc-50">
+          <td class="${td} pl-4 num whitespace-nowrap font-semibold">${escH((z.closedAt || '').split(' ')[0])}</td>
+          <td class="${td} num whitespace-nowrap text-zinc-600">${tm(z.openedAt)} — ${tm(z.closedAt)}</td>
+          <td class="${td} max-w-[160px] truncate">${escH(z.closedBy || '')}${(z.staff || []).length ? `<div class="text-[10px] text-zinc-400 truncate">${escH(z.staff.map(x => x.name).join(', '))}</div>` : ''}</td>
+          <td class="${td} num text-right whitespace-nowrap">${z.startCash != null ? fmt(z.startCash) : '—'}</td>
+          <td class="${td} num text-right whitespace-nowrap">${fmt(z.shiftCash)}</td>
+          <td class="${td} num text-right whitespace-nowrap ${zExpCash(z) ? 'text-rose-700' : 'text-zinc-400'}">${zExpCash(z) ? '−' + fmt(zExpCash(z)) : '—'}</td>
+          <td class="${td} num text-right whitespace-nowrap">${z.collect ? fmt(z.collect) : '—'}</td>
+          <td class="${td} whitespace-nowrap">${res(z)}</td>
+          <td class="${td} num text-right whitespace-nowrap font-bold">${z.endCash != null ? fmt(z.endCash) : '—'}</td>
+          <td class="${td} text-right">${z.startCash != null ? pbtn(z) : ''}</td></tr>`).join('')}</tbody></table></div>
+        <div class="lg:hidden divide-y divide-zinc-100">${list.map(z => `<div class="p-3.5 text-xs">
+          <div class="flex items-start justify-between gap-2"><div><div class="font-semibold text-[14px] text-zinc-900 num">${escH((z.closedAt || '').split(' ')[0])} <span class="font-normal text-zinc-500">${tm(z.openedAt)} — ${tm(z.closedAt)}</span></div>
+            <div class="text-zinc-500 mt-0.5">${escH(z.closedBy || '')}</div></div>${z.startCash != null ? pbtn(z) : ''}</div>
+          <div class="mt-2 grid grid-cols-3 gap-1.5">
+            <div class="rounded-lg bg-zinc-50 px-2 py-1.5 min-w-0"><div class="text-[10px] text-zinc-500">Начало</div><div class="font-semibold num whitespace-nowrap">${z.startCash != null ? fmt(z.startCash) : '—'}</div></div>
+            <div class="rounded-lg bg-zinc-50 px-2 py-1.5 min-w-0"><div class="text-[10px] text-zinc-500">Инкассация</div><div class="font-semibold num whitespace-nowrap">${z.collect ? fmt(z.collect) : '—'}</div></div>
+            <div class="rounded-lg bg-zinc-50 px-2 py-1.5 min-w-0"><div class="text-[10px] text-zinc-500">Конец</div><div class="font-bold num whitespace-nowrap">${z.endCash != null ? fmt(z.endCash) : '—'}</div></div>
+          </div>
+          <div class="mt-1.5 flex flex-wrap gap-x-3 text-zinc-500"><span>за смену <b class="text-zinc-800 num">${fmt(z.shiftCash)}</b></span>${zExpCash(z) ? `<span>расходы <b class="text-rose-700 num">−${fmt(zExpCash(z))}</b></span>` : ''}<span>${res(z)}</span></div>
+        </div>`).join('')}</div>`;
+    }
+    async function exportShiftArchive() {
+      const list = zInRange().slice().reverse();
+      if (!list.length) return notify('За период закрытых смен нет', true);
+      let X;
+      try { X = await loadXlsx(); } catch (e) { return notify('Нет интернета для загрузки модуля Excel', true); }
+      const rows = list.map(z => ({
+        'Дата': (z.closedAt || '').split(' ')[0], 'Открыта': z.openedAt || '', 'Закрыта': z.closedAt || '', 'Открыл(а)': z.openedBy || '', 'Закрыл(а)': z.closedBy || '',
+        'На смене': (z.staff || []).map(x => `${x.name} ${x.time || ''}`.trim()).join(', '),
+        'Начало дня': z.startCash, 'Продажи всего': z.total || 0, 'Наличные за смену': z.shiftCash || 0, 'Расходы наличными': zExpCash(z),
+        'Расходы (описание)': (z.expenses || []).map(e => `${e.type} ${e.sum} ${e.pay}${e.name ? ' ' + e.name : ''}`).join('; '),
+        'Должно быть в кассе': z.expected, 'Пересчитано': z.counted != null ? z.counted : '', 'Излишек': z.counted != null && z.diff > 0 ? z.diff : 0, 'Недостача': z.counted != null && z.diff < 0 ? -z.diff : 0,
+        'Инкассация': z.collect || 0, 'Конец дня': z.endCash, 'Автозакрытие': z.auto ? 'да' : ''
+      }));
+      const ws = X.utils.json_to_sheet(rows);
+      ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: Math.max(10, k.length + 2) }));
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, ws, 'Смены');
+      const from = $('z-from').value || 'начало', to = $('z-to').value || todayIso();
+      X.writeFile(wb, `Смены_${from}_${to}.xlsx`);
+      logEvent('sales', 'Выгрузка архива смен', `${rows.length} смен, ${from} — ${to}`);
     }
     function rrNumber(iso) {
       const days = [...new Set(db.sales.map(s => s.isoDate).filter(Boolean))].sort();
@@ -9482,8 +9576,8 @@
       const models = [...new Set(tiData().rows.map(r => r.model))];
       const sel = document.getElementById('ti-model');
       const prev = sel.value;
-      sel.innerHTML = models.map(m => `<option>${escH(m)}</option>`).join('');
-      if (models.includes(prev)) sel.value = prev;
+      sel.innerHTML = models.map(m => `<option>${escH(m)}</option>`).join('') + '<option value="__other">Другая модель — нет в списке</option>';
+      if (models.includes(prev) || prev === '__other') sel.value = prev;
       document.getElementById('ti-admin').classList.toggle('hidden', !isAdmin);
       tiCalc();
       if (isAdmin) renderTiTable();
@@ -9504,12 +9598,15 @@
       tiCur = null;
       document.getElementById('ti-accept').classList.add('hidden');
       const warn = t => box.innerHTML = `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">${t}</div>`;
-      if (band < 0) return warn('АКБ ниже 70%: в таблице такого диапазона нет, цена по договорённости с начальником.');
-      if (!row) return warn('Для этой модели нет цен.');
+      $('ti-model-other-wrap').classList.toggle('hidden', model !== '__other');
+      if (model === '__other') return tiManual(band, 'Модели нет в таблице цен.');
+      if (band < 0) return tiManual(band, 'АКБ ниже 70% — в таблице такого диапазона нет.');
+      if (!row) return tiManual(band, 'Для этой модели нет цен.');
       const c = row.prices[band];
-      if (!c) return warn(`Для диапазона «${TI_COLS[band]}» цена не задана. ${isAdmin ? 'Заполните её в таблице ниже.' : 'Уточните у начальника.'}`);
+      if (!c) return tiManual(band, `Для диапазона «${TI_COLS[band]}» цена не задана.`);
       if (c.no) return warn(`В диапазоне «${TI_COLS[band]}» устройство не принимаем.`);
       tiCur = { row, c, band };
+      tiAgreeShow(false);
       const note = sim !== 'any' && !exact ? '<div class="text-[11px] text-zinc-500 mt-1">Отдельной цены для выбранного типа SIM нет, используется общая.</div>' : '';
       box.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[11px] text-emerald-800">Диапазон выкупа (${TI_COLS[band]})</div><div class="text-lg font-black text-emerald-800">${c.min === c.max ? fmt(c.min) : fmt(c.min) + ' – ' + fmt(c.max)}</div>${note}</div>`;
       document.getElementById('ti-offer').value = c.min;
@@ -9521,8 +9618,26 @@
       tiFillColors(model);
       tiCheckOffer();
     }
+    // Нет цены в таблице: сотрудник принимает по сумме, согласованной с начальником
+    function tiManual(band, reason) {
+      const model = $('ti-model').value;
+      tiCur = { row: { model: model === '__other' ? '' : model }, c: { min: 0, max: Infinity }, band, manual: true };
+      $('ti-result').innerHTML = `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><b>${reason}</b><br>Цену обсудите с начальником и впишите сумму выкупа ниже${isAdmin() ? '' : ' — отметьте, что она согласована'}.</div>`;
+      $('ti-offer').value = '';
+      $('ti-accept').classList.remove('hidden');
+      const sim = $('ti-sim').value, simSel = $('ti-sim-label');
+      if (sim === 'esim') simSel.value = 'Dual eSIM'; else if (sim === 'sim') simSel.value = 'SIM + eSIM';
+      const full = band === 6 || (band !== 7 && Number($('ti-batt').value) >= 100);
+      $('ti-cycles-wrap').classList.toggle('hidden', !full);
+      tiFillColors(model === '__other' ? $('ti-model-other').value : model);
+      tiAgreeShow(true);
+      tiCheckOffer();
+    }
+    function tiAgreeShow(on) { const b = $('ti-agree-box'); if (b) b.classList.toggle('hidden', !on || isAdmin()); }
     function tiCheckOffer() {
       if (!tiCur) return;
+      if (tiCur.manual) { const n = $('ti-offer-note'); n.className = 'text-[11px] text-amber-700'; n.textContent = 'Цена по договорённости с начальником'; return; }
+      tiAgreeShow((Number($('ti-offer').value) || 0) > tiCur.c.max);
       const v = Number(document.getElementById('ti-offer').value) || 0, n = document.getElementById('ti-offer-note');
       n.className = 'text-[11px] ' + (v > tiCur.c.max || v < tiCur.c.min ? 'text-rose-600' : 'text-zinc-500');
       n.textContent = v > tiCur.c.max ? (sessionUser.role === 'admin' ? 'Выше диапазона (доступно начальнику)' : 'Выше верхней границы: нужно согласование начальника')
@@ -9579,7 +9694,10 @@
       const offer = Number(g('ti-offer')) || 0, retail = Number(g('ti-retail')) || 0, imei = g('ti-imei').replace(/\D/g, '');
       const isAdmin = sessionUser.role === 'admin';
       if (offer <= 0) return notify('Укажите сумму выкупа', true);
-      if (!isAdmin && offer > tiCur.c.max) return notify('Сумма выше диапазона: нужно согласование начальника', true);
+      const needAgree = tiCur.manual || offer > tiCur.c.max;
+      if (!isAdmin && needAgree && !$('ti-agree').checked) return notify('Отметьте, что цена согласована с начальником', true);
+      const modelName = tiCur.manual && $('ti-model').value === '__other' ? $('ti-model-other').value.trim().replace(/\s+/g, ' ') : tiCur.row.model;
+      if (!modelName || modelName.length < 4) return notify('Напишите модель телефона', true);
       if (retail <= 0) return notify('Укажите цену продажи', true);
       if (!/^\d{15}$/.test(imei)) return notify('IMEI должен состоять из 15 цифр', true);
       if (db.stock.some(x => x.imei === imei && x.qty > 0)) return notify('Устройство с таким IMEI уже на складе', true);
@@ -9597,14 +9715,14 @@
       const color = g('ti-color');
       const line = {
         id: uid('ln'), cat: 'iphone', cond: isNew ? 'new' : 'used',
-        title: tiCur.row.model + (color ? ' ' + color : ''),
+        title: modelName + (color ? ' ' + color : ''),
         meta: [simTxt, isNew ? 'Новый' : usedCondStr(batt, cyc)].filter(Boolean).join(' • '),
         color, battery: batt, cost: offer, retail, allowGift: false, photo: '',
         units: [{ imei, imei2, serial }]
       };
       // Выкуп оформляется документом «Trade-in» — виден в журнале приёмки вместе с накладными
       const d = { id: uid('doc'), num: nextNum('doc', 'ПН-'), type: 'tradein', status: 'draft', supplierId: NO_SUPPLIER, clientName: g('ti-fio'), clientPhone: g('ti-phone'), extNumber: '', date: todayIso(), comment: credit ? 'Выкуп у клиента в зачёт покупки' : 'Выкуп у клиента', lines: [line], paid: offer, paidMethod: 'cash', createdAt: nowStr(), createdBy: sessionUser.name,
-        payoutMode: credit ? 'credit' : 'cash', payoutSrc: src, payoutBy: sessionUser.id, shiftOpenedAt: src === 'drawer' || credit ? (storeShift() || {}).openedAt || '' : '' };
+        priceAgreed: needAgree ? (isAdmin ? 'начальник' : 'согласовано с начальником') : '', payoutMode: credit ? 'credit' : 'cash', payoutSrc: src, payoutBy: sessionUser.id, shiftOpenedAt: src === 'drawer' || credit ? (storeShift() || {}).openedAt || '' : '' };
       db.docs.unshift(d);
       const err = postDocObject(d);
       if (err) { db.docs = db.docs.filter(x => x.id !== d.id); return notify(err, true); }
@@ -9612,8 +9730,10 @@
       item.source = 'trade-in';
       if (tiPhotoData) item.photo = tiPhotoData; // реальное фото именно этого телефона
       ensureSku(item);
-      logEvent('stock', `${credit ? 'Приёмка trade-in' : 'Скупка'} ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}${src ? ' (' + TI_SRC[src].toLowerCase() + ')' : ''}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}`);
+      logEvent('stock', `${credit ? 'Приёмка trade-in' : 'Скупка'} ${d.num}`, `${item.title}, IMEI ${imei}, выкуп ${fmt(offer)}${src ? ' (' + TI_SRC[src].toLowerCase() + ')' : ''}, продажа ${fmt(retail)}, клиент: ${g('ti-fio')} ${g('ti-phone')}, принял: ${sessionUser.name}${needAgree ? ', цена согласована с начальником' : ''}`);
+      if (needAgree && !isAdmin) sendTelegramSaleNotification(`${credit ? 'Trade-in' : 'Скупка'} по договорённости с начальником\n${item.title}${item.meta ? ', ' + item.meta : ''}\nIMEI ${imei}\nВыкуп: ${fmt(offer)}${tiCur.manual ? ' (цены нет в таблице)' : ` (выше таблицы, до ${fmt(tiCur.c.max)})`}\nЦена продажи: ${fmt(retail)}\nПринял(а): ${sessionUser.name}`);
       const client = { fio: g('ti-fio'), phone: g('ti-phone') };
+      $('ti-agree').checked = false; $('ti-model-other').value = '';
       ['ti-retail', 'ti-imei', 'ti-imei2', 'ti-serial', 'ti-color', 'ti-fio', 'ti-phone', 'ti-cycles', 'ti-sim-label'].forEach(i => document.getElementById(i).value = '');
       tiPhotoData = ''; document.getElementById('ti-photo-thumb').innerHTML = 'нет фото';
       document.getElementById('ti-credit').checked = false; tiSrc = 'drawer'; tiCreditToggle();
