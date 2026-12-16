@@ -1236,77 +1236,70 @@
 
         <!-- ================= 5. БАНКИ, КОМИССИИ И ЧИСТЫЙ ДОХОД (ТОЛЬКО НАЧАЛЬНИК) ================= -->
         <section id="sec-banks" class="smooth-panel hidden space-y-4">
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <!-- Левая карточка: Раздельные проценты банков (+ наценка / - комиссия) -->
-            <div class="lg:col-span-7 card p-5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold">Ставки банков: QR и рассрочка</h3>
-                
+          <!-- Чистый доход за период: на всю ширину -->
+          <div class="card p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-zinc-900">Чистый доход</h3>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button onclick="setNetRange('today')" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-semibold cursor-pointer">Сегодня</button>
+                <button onclick="setNetRange('7')" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-semibold cursor-pointer">7 дней</button>
+                <button onclick="setNetRange('month')" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-semibold cursor-pointer">Месяц</button>
+                <input id="net-date-from" type="date" onchange="renderAdminNetIncomeBox()" class="w-[132px] px-2 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white" />
+                <span class="text-zinc-400 text-xs">—</span>
+                <input id="net-date-to" type="date" onchange="renderAdminNetIncomeBox()" class="w-[132px] px-2 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white" />
               </div>
-              <p class="text-xs text-zinc-500">Наценка добавляется к цене для клиента. Удержание — процент, который банк оставляет себе с полученной суммы. Наличные и перевод — без процентов.</p>
-
+            </div>
+            <div id="admin-net-income-details"></div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div class="lg:col-span-7 card p-4 sm:p-5 space-y-3">
+              <div>
+                <h3 class="text-sm font-bold">Ставки банков</h3>
+                <p class="text-[11px] text-zinc-500 mt-0.5">Наценка — добавляется к цене клиенту. Удержание — сколько банк оставляет себе. Наличные и перевод без процентов.</p>
+              </div>
               <div class="border border-zinc-200 rounded-xl overflow-hidden">
-                <div class="hidden sm:grid grid-cols-12 gap-2 bg-zinc-50 border-b border-zinc-200 px-3 py-2 text-[11px] uppercase text-zinc-500 font-semibold">
-                  <div class="col-span-4">Банк и срок</div><div class="col-span-4 text-center">+ Наценка клиенту</div><div class="col-span-4 text-center">− Удержание банка</div>
+                <div class="grid grid-cols-[1fr_78px_78px] sm:grid-cols-[1fr_120px_120px] gap-2 bg-zinc-50 border-b border-zinc-200 px-3 py-2 text-[10px] uppercase tracking-wide text-zinc-500 font-semibold">
+                  <div>Банк и срок</div><div class="text-center text-emerald-700">+ Клиенту</div><div class="text-center text-rose-700">− Банк</div>
                 </div>
                 <div id="bank-rates-tbody" class="divide-y divide-zinc-100"></div>
               </div>
-
-              <div class="flex flex-wrap items-center gap-2 pt-1">
-                <button onclick="saveBankRates()" class="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl cursor-pointer">
-                  Сохранить проценты
-                </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="saveBankRates()" class="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl cursor-pointer">Сохранить проценты</button>
                 <button id="btn-cancel-bank-rates" onclick="requestCancelBankRates()" disabled
+                  class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 disabled:opacity-40 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold transition cursor-pointer">Отменить изменения</button>
+              </div>
+            </div>
+            <!-- Уведомления в Telegram -->
+            <div class="lg:col-span-5 card p-4 sm:p-5 space-y-3 self-start">
+              <h3 class="text-sm font-bold">Уведомления в Telegram при продаже и возврате</h3>
+              <ol class="text-[11px] text-zinc-500 list-decimal pl-4 space-y-0.5">
+                <li>В Telegram откройте @BotFather → /newbot → скопируйте токен сюда.</li>
+                <li>Добавьте бота в группу и напишите в группе /start.</li>
+                <li>Нажмите «Найти группу», затем «Проверить» и сохраните.</li>
+              </ol>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                <div>
+                  <label class="block text-xs text-zinc-600 mb-1">Bot Token</label>
+                  <input id="cfg-tg-token" type="text" oninput="markTgDirty()" placeholder="123456:ABC-DEF..." class="w-full px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded-xl" />
+                </div>
+                <div>
+                  <label class="block text-xs text-zinc-600 mb-1">Chat ID</label>
+                  <input id="cfg-tg-chat" type="text" oninput="markTgDirty()" placeholder="-1001234567890" class="w-full px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded-xl" />
+                </div>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                <input id="cfg-tg-enabled" type="checkbox" onchange="markTgDirty()" class="accent-zinc-900" />
+                Отправлять уведомление в Telegram при каждой продаже и возврате
+              </label>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="tgFindChat()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Найти группу</button>
+                <button onclick="tgTest()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Проверить</button>
+                <button onclick="saveIntegrations()" class="px-4 py-2 bg-zinc-900 text-white text-xs font-semibold rounded-xl cursor-pointer">Сохранить настройки Telegram</button>
+                <button id="btn-cancel-tg" onclick="requestCancelTelegram()" disabled
                   class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 disabled:opacity-40 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold transition cursor-pointer">
                   Отменить изменения
                 </button>
               </div>
-            </div>
-
-            <!-- Правая карточка: Окошко чистого дохода рядом с комиссиями -->
-            <div class="lg:col-span-5 card p-5 space-y-3 border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-zinc-900">Чистый доход</h3>
-                
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <input id="net-date-from" type="date" onchange="renderAdminNetIncomeBox()" class="w-full min-w-0 px-2.5 py-1.5 text-xs border border-zinc-300 rounded-xl bg-white" />
-                <input id="net-date-to" type="date" onchange="renderAdminNetIncomeBox()" class="w-full min-w-0 px-2.5 py-1.5 text-xs border border-zinc-300 rounded-xl bg-white" />
-              </div>
-              <div id="admin-net-income-details" class="space-y-2 pt-1"></div>
-            </div>
-          </div>
-
-          <!-- Уведомления в Telegram -->
-          <div class="card p-5 max-w-2xl space-y-3">
-            <h3 class="text-sm font-bold">Уведомления в Telegram при продаже и возврате</h3>
-            <ol class="text-[11px] text-zinc-500 list-decimal pl-4 space-y-0.5">
-              <li>В Telegram откройте @BotFather → /newbot → скопируйте токен сюда.</li>
-              <li>Добавьте бота в группу и напишите в группе /start.</li>
-              <li>Нажмите «Найти группу», затем «Проверить» и сохраните.</li>
-            </ol>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs text-zinc-600 mb-1">Bot Token</label>
-                <input id="cfg-tg-token" type="text" oninput="markTgDirty()" placeholder="123456:ABC-DEF..." class="w-full px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded-xl" />
-              </div>
-              <div>
-                <label class="block text-xs text-zinc-600 mb-1">Chat ID</label>
-                <input id="cfg-tg-chat" type="text" oninput="markTgDirty()" placeholder="-1001234567890" class="w-full px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded-xl" />
-              </div>
-            </div>
-            <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
-              <input id="cfg-tg-enabled" type="checkbox" onchange="markTgDirty()" class="accent-zinc-900" />
-              Отправлять уведомление в Telegram при каждой продаже и возврате
-            </label>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="tgFindChat()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Найти группу</button>
-              <button onclick="tgTest()" class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-semibold cursor-pointer">Проверить</button>
-              <button onclick="saveIntegrations()" class="px-4 py-2 bg-zinc-900 text-white text-xs font-semibold rounded-xl cursor-pointer">Сохранить настройки Telegram</button>
-              <button id="btn-cancel-tg" onclick="requestCancelTelegram()" disabled
-                class="px-3.5 py-2 rounded-xl border border-zinc-300 text-zinc-700 disabled:opacity-40 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold transition cursor-pointer">
-                Отменить изменения
-              </button>
             </div>
           </div>
         </section>
@@ -8259,17 +8252,14 @@
       const keys = Object.keys(db.bankRates).sort((a, b) => (b === 'qr') - (a === 'qr'));
       tbody.innerHTML = keys.map(k => {
         const r = db.bankRates[k];
-        const inp = (id, val, sign, cls) => `<label class="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 focus-within:border-blue-500">
-            <span class="${cls} font-bold w-3 text-center">${sign}</span>
-            <input id="${id}" type="number" inputmode="decimal" step="0.1" value="${val}" oninput="checkBankRatesDirty()" class="w-full min-w-0 bg-transparent text-center font-bold border-0 !shadow-none p-0" />
+        const inp = (id, val) => `<label class="flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 focus-within:border-blue-500">
+            <input id="${id}" type="number" inputmode="decimal" step="0.1" value="${val}" oninput="checkBankRatesDirty()" class="w-full min-w-0 bg-transparent text-right font-bold border-0 !shadow-none p-0 num" />
             <span class="text-zinc-400">%</span></label>`;
-        return `
-          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center px-3 py-2.5 text-xs">
-            <div class="col-span-2 sm:col-span-4 font-semibold text-zinc-900">${escH(r.label || k)}${k === 'qr' ? '<div class="text-[10px] font-normal text-zinc-400">оплата QR, картой, Apple Pay</div>' : k === 'kaspi12' ? '<div class="text-[10px] font-normal text-zinc-400">рассрочка</div>' : ''}</div>
-            <div class="sm:col-span-4"><div class="sm:hidden text-[10px] text-zinc-400 mb-1">Наценка клиенту</div>${inp('rate-markup-' + k, r.markup, '+', 'text-emerald-700')}</div>
-            <div class="sm:col-span-4"><div class="sm:hidden text-[10px] text-zinc-400 mb-1">Удержание банка</div>${inp('rate-comm-' + k, r.commission, '−', 'text-rose-700')}</div>
-          </div>
-        `;
+        const sub = k === 'qr' ? 'QR, карта, Apple Pay' : '';
+        return `<div class="grid grid-cols-[1fr_78px_78px] sm:grid-cols-[1fr_120px_120px] gap-2 items-center px-3 py-2 text-xs">
+            <div class="min-w-0"><div class="font-semibold text-zinc-900 leading-snug">${escH(k === 'qr' ? 'QR / карта' : (r.label || k))}</div>${sub ? `<div class="text-[10px] text-zinc-400 truncate">${sub}</div>` : ''}</div>
+            ${inp('rate-markup-' + k, r.markup)}${inp('rate-comm-' + k, r.commission)}
+          </div>`;
       }).join('');
 
       bankRatesSnapshot = JSON.stringify(db.bankRates);
@@ -8346,39 +8336,50 @@
       const returns = (db.returns || []).filter(r => (r.isoDate || todayIso()) >= from && (r.isoDate || todayIso()) <= to);
 
       const B = buildReport(sales, [], []);
-      const cashIn = B.cash + B.legacy - B.change + B.transfer;
-      const bankIn = B.qr + B.instSum;
       const m = calculateNetMetrics(sales, returns);
-
+      const net = m.grossRevenue - m.totalRefunds;
+      const margin = net > 0 ? Math.round(m.netProfit / net * 1000) / 10 : 0;
+      const pays = [
+        ['Наличные', B.cash + B.legacy - B.change, '#10b981'],
+        ['Перевод', B.transfer, '#6366f1'],
+        ['QR / карта', B.qr, '#0ea5e9'],
+        ['Рассрочка', B.instSum, '#f59e0b']
+      ];
+      const payTot = pays.reduce((a, p) => a + Math.max(0, p[1]), 0) || 1;
+      const step = (l, v, cls, sign) => `<div class="flex items-center justify-between gap-3 py-2"><span class="text-zinc-600">${l}</span><b class="num whitespace-nowrap ${cls}">${sign}${fmt(Math.abs(v))}</b></div>`;
       document.getElementById('admin-net-income-details').innerHTML = `
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
-          <div class="p-2.5 rounded-xl bg-white border border-zinc-200">
-            <div class="text-zinc-500">Наличные и перевод</div>
-            <div class="font-bold text-sm mt-0.5">${fmt(cashIn)}</div>
-            <div class="text-[10px] text-zinc-400 mt-0.5">нал ${fmt(B.cash + B.legacy - B.change)} • перевод ${fmt(B.transfer)}</div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+          <div class="lg:col-span-5 rounded-2xl p-4 sm:p-5 text-white flex flex-col justify-between gap-4" style="background:linear-gradient(135deg,#064e3b 0%,#059669 100%)">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-white/70">Чистый доход за период</div>
+              <div class="text-[28px] sm:text-4xl font-black num leading-tight mt-1 whitespace-nowrap">${fmt(m.netProfit)}</div>
+              <div class="text-[11px] text-white/70 mt-1">${isoToRu(from)} — ${isoToRu(to)} • ${sales.length} ${plural(sales.length, 'чек', 'чека', 'чеков')}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded-xl bg-white/10 px-3 py-2"><div class="text-white/70 text-[11px]">Маржа</div><div class="font-bold num text-sm">${margin.toLocaleString('ru-RU')}%</div></div>
+              <div class="rounded-xl bg-white/10 px-3 py-2"><div class="text-white/70 text-[11px]">Прибыль/чек</div><div class="font-bold num text-sm whitespace-nowrap">${fmt(sales.length ? Math.round(m.netProfit / sales.length) : 0)}</div></div>
+            </div>
           </div>
-          <div class="p-2.5 rounded-xl bg-white border border-zinc-200">
-            <div class="text-zinc-500">QR и рассрочка (с наценкой)</div>
-            <div class="font-bold text-sm mt-0.5">${fmt(bankIn)}</div>
-            <div class="text-[10px] text-zinc-400 mt-0.5">QR ${fmt(B.qr)} • рассрочка ${fmt(B.instSum)}</div>
+          <div class="lg:col-span-4 rounded-2xl border border-zinc-200 px-4 py-2 text-xs divide-y divide-zinc-100">
+            ${step('Продажи', m.grossRevenue, 'text-zinc-900', '')}
+            ${step('Возвраты', m.totalRefunds, 'text-rose-700', '−')}
+            ${step('Закуп', m.effectiveCost, 'text-zinc-700', '−')}
+            ${step('Удержали банки', m.effectiveBankFees, 'text-amber-700', '−')}
+            <div class="flex items-center justify-between gap-3 py-2.5"><span class="font-bold text-zinc-900">Чистый доход</span><b class="num whitespace-nowrap text-emerald-700 text-sm">${fmt(m.netProfit)}</b></div>
           </div>
-          <div class="p-2.5 rounded-xl bg-white border border-zinc-200">
-            <div class="text-zinc-500">Себестоимость (закуп)</div>
-            <div class="font-bold text-sm text-zinc-700 mt-0.5">− ${fmt(m.effectiveCost)}</div>
+          <div class="lg:col-span-3 rounded-2xl border border-zinc-200 p-4 text-xs">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">Как платили</div>
+            <div class="flex h-2 rounded-full overflow-hidden bg-zinc-100 mb-3">${pays.map(p => p[1] > 0 ? `<div style="width:${p[1] / payTot * 100}%;background:${p[2]}"></div>` : '').join('')}</div>
+            <div class="space-y-1.5">${pays.map(p => `<div class="flex items-center justify-between gap-2"><span class="flex items-center gap-1.5 text-zinc-600 min-w-0"><i class="w-2 h-2 rounded-full shrink-0" style="background:${p[2]}"></i><span class="truncate">${p[0]}</span></span><span class="num font-semibold whitespace-nowrap">${fmt(p[1])}</span></div>`).join('')}</div>
           </div>
-          <div class="p-2.5 rounded-xl bg-white border border-amber-200">
-            <div class="text-zinc-500">Удержано банками (−%)</div>
-            <div class="font-bold text-sm text-amber-800 mt-0.5">− ${fmt(m.effectiveBankFees)}</div>
-          </div>
-        </div>
-        <div class="p-3.5 rounded-2xl bg-emerald-600 text-white flex items-center justify-between">
-          <div>
-            <div class="text-[11px] uppercase tracking-wider opacity-85">Чистый доход за период</div>
-            <div class="text-xs opacity-80">С учётом закупа, удержаний банков и возвратов (${fmt(m.totalRefunds)})</div>
-          </div>
-          <div class="text-xl font-black">${fmt(m.netProfit)}</div>
         </div>
       `;
+    }
+    function setNetRange(k) {
+      const t = todayIso();
+      $('net-date-to').value = t;
+      $('net-date-from').value = k === 'today' ? t : k === '7' ? isoOf(new Date(Date.now() - 6 * 86400000)) : monthStartIso();
+      renderAdminNetIncomeBox();
     }
 
     function saveBankRates() {
