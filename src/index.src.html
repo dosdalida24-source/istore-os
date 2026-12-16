@@ -3499,22 +3499,22 @@
     // ======================================================================
     const cctx = { f: null, lastGroups: [] };
     const C_COLORS = [
-      [/черн|black|graphite|графит|midnight|space/, ['black', 'graphite', 'midnight', 'space black']],
-      [/бел|white|starlight|cloud/, ['white', 'starlight', 'cloud white']],
-      [/голуб|sky|mist/, ['sky blue', 'mist blue', 'blue']],
-      [/син|blue|ultramarine|ультрамарин/, ['blue', 'deep blue', 'ultramarine', 'sky blue', 'mist blue']],
-      [/оранж|orange|cosmic/, ['orange', 'cosmic orange']],
-      [/бордов|бургунд|вишн|burgundy|красн|red/, ['burgundy', 'red']],
-      [/зелен|green|sage|teal|мят/, ['green', 'sage', 'teal', 'alpine green']],
-      [/розов|pink/, ['pink']],
-      [/фиолет|лаванд|purple|lavender/, ['purple', 'lavender', 'deep purple']],
-      [/золот|gold|desert|песоч/, ['gold', 'light gold', 'desert']],
-      [/серебр|silver|натурал|natural|титан|titanium|(?<![а-яёa-z0-9])сер(ый|ого|ом|ые)(?![а-яёa-z0-9])/, ['silver', 'natural', 'titanium']],
-      [/желт|yellow/, ['yellow']]
+      [/черн|\bblack\b|\bgraphite\b|графит|\bmidnight\b|\bspace\b/, ['black', 'graphite', 'midnight', 'space black']],
+      [/бел|\bwhite\b|\bstarlight\b|\bcloud\b/, ['white', 'starlight', 'cloud white']],
+      [/голуб|\bsky\b|\bmist\b/, ['sky blue', 'mist blue', 'blue']],
+      [/син|\bblue\b|\bultramarine\b|ультрамарин/, ['blue', 'deep blue', 'ultramarine', 'sky blue', 'mist blue']],
+      [/оранж|\borange\b|\bcosmic\b/, ['orange', 'cosmic orange']],
+      [/бордов|бургунд|вишн|\bburgundy\b|красн|\bred\b/, ['burgundy', 'red']],
+      [/зелен|\bgreen\b|\bsage\b|\bteal\b|мят/, ['green', 'sage', 'teal', 'alpine green']],
+      [/розов|\bpink\b/, ['pink']],
+      [/фиолет|лаванд|\bpurple\b|\blavender\b/, ['purple', 'lavender', 'deep purple']],
+      [/золот|\bgold\b|\bdesert\b|песоч/, ['gold', 'light gold', 'desert']],
+      [/серебр|\bsilver\b|натурал|\bnatural\b|титан|\btitanium\b|(?<![а-яёa-z0-9])сер(ый|ого|ом|ые)(?![а-яёa-z0-9])/, ['silver', 'natural', 'titanium']],
+      [/желт|\byellow\b/, ['yellow']]
     ];
     const cn = t => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/айфон[а-яёәіңғүұқөһa-z]*/g, 'iphone').replace(/промакс/g, 'pro max').replace(/(?<![а-яёa-z0-9])про(?![а-яёa-z0-9])/g, 'pro').replace(/(?<![а-яёa-z0-9])макс(?![а-яёa-z0-9])/g, 'max').replace(/(?<![а-яёa-z0-9])плюс(?![а-яёa-z0-9])/g, 'plus').replace(/(?<![а-яёa-z0-9])(эйр|аир)(?![а-яёa-z0-9])/g, 'air').replace(/(?<![а-яёa-z0-9])мини(?![а-яёa-z0-9])/g, 'mini')
       .replace(/одиннадцат[а-яёәіңғүұқөһa-z]*/g, '11').replace(/двенадцат[а-яёәіңғүұқөһa-z]*/g, '12').replace(/тринадцат[а-яёәіңғүұқөһa-z]*/g, '13').replace(/четырнадцат[а-яёәіңғүұқөһa-z]*/g, '14').replace(/пятнадцат[а-яёәіңғүұқөһa-z]*/g, '15').replace(/шестнадцат[а-яёәіңғүұқөһa-z]*/g, '16').replace(/семнадцат[а-яёәіңғүұқөһa-z]*/g, '17').replace(/восемнадцат[а-яёәіңғүұқөһa-z]*/g, '18')
-      .replace(/(?<![\d])(1[6-9])\s*[еe](?![а-яёa-z])/g, '$1e').replace(/iphone(\d)/g, 'iphone $1').replace(/(\d{2})\s*(pm|пм)(?![а-яёa-z])/g, '$1 pro max').replace(/(\d{2})(pro|plus|max|mini|air)/g, '$1 $2');
+      .replace(/(?<![\d])(1[6-9])\s*[еe](?![а-яёa-z])/g, '$1e').replace(/айпад[а-яё]*/g, 'ipad').replace(/самсунг[а-яё]*/g, 'samsung').replace(/галакси/g, 'galaxy').replace(/редми/g, 'redmi').replace(/(сяоми|ксиаоми)/g, 'xiaomi').replace(/хонор[а-яё]*/g, 'honor').replace(/макбук[а-яё]*/g, 'macbook').replace(/(аирподс|эйрподс)/g, 'airpods').replace(/iphone(\d)/g, 'iphone $1').replace(/(\d{2})\s*(pm|пм)(?![а-яёa-z])/g, '$1 pro max').replace(/(\d{2})(pro|plus|max|mini|air)/g, '$1 $2');
 
     function cParse(raw) {
       const t = cn(raw);
@@ -3550,7 +3550,8 @@
     function cUnits(f) {
       return db.stock.filter(x => x.qty > 0 && !x.defect).filter(x => {
         const tt = cn(x.title), meta = cn(x.meta);
-        if (f.acc) return x.cat !== 'iphone';
+        if (f.acc) return x.cat === 'accessory';
+        if (f.noAcc && x.cat === 'accessory') return false;
         if (f.onlyPhones && x.cat !== 'iphone') return false;
         if (f.gen && !new RegExp('iphone\\s*' + f.gen + '(?!\\d)').test(tt)) return false;
         if (f.tier === 'pro max' && !/pro\s*max/.test(tt)) return false;
@@ -3609,6 +3610,24 @@
       return { groups: [], relaxed: '' };
     }
 
+    // Поиск устройств (не iPhone): планшеты, Samsung, Xiaomi и т.д. — по словам из названия и типа
+    const C_WEAK = new Set(['pro', 'max', 'plus', 'mini', 'air', 'ultra', 'lite', 'new', 'apple', 'эпл', 'black', 'white', 'blue', 'gray', 'grey', 'green', 'silver', 'gold', 'pink', 'purple', 'red', 'mint', 'dark', 'light', 'graphite', 'space', 'starlight', 'midnight', 'iphone', 'новый', 'бу', 'есть', 'цена', 'сколько', 'стоит']);
+    function cDevMatch(t) {
+      const units = db.stock.filter(x => x.qty > 0 && !x.defect && x.cat === 'other');
+      if (!units.length) return [];
+      const qt = (t.match(/[a-zа-яё0-9]+/g) || []).filter(w => w.length >= 2);
+      const strong = w => !C_WEAK.has(w) && !/^\d+$/.test(w) && !/^\d+(gb|tb|гб|тб)$/.test(w);
+      const hit = (w, ut) => ut.some(u => u === w || (w.length >= 4 && u.length >= 4 && (u.startsWith(w) || w.startsWith(u))));
+      let best = 0, out = [];
+      units.forEach(x => {
+        const ut = cn(x.title + ' ' + (x.meta || '')).match(/[a-zа-яё0-9]+/g) || [];
+        const hits = qt.filter(w => hit(w, ut));
+        if (!hits.some(strong)) return;
+        if (hits.length > best) { best = hits.length; out = [x]; } else if (hits.length === best) out.push(x);
+      });
+      return cGroup(out);
+    }
+
     const cPrice = g => g.min === g.max ? fmt(g.min) : 'от ' + fmt(g.min);
     function cWa(text) {
       const d = (db.storefrontCfg.phone || '').replace(/\D/g, '');
@@ -3616,7 +3635,7 @@
     }
     function cCard(g) {
       const vars = Object.values(g.vars || {}).filter(v => v.sim);
-      const badge = g.cat === 'iphone' ? (g.cond === 'used' ? `Б/У${g.battery ? ' • АКБ ' + g.battery + '%' : ''} • 3 мес.` : 'Новый • 12 мес.') : 'Аксессуар';
+      const badge = g.cat === 'iphone' ? (g.cond === 'used' ? `Б/У${g.battery ? ' • АКБ ' + g.battery + '%' : ''} • 3 мес.` : 'Новый • 12 мес.') : g.cat === 'accessory' ? 'Аксессуар' : [devTypeOf(g) !== 'Устройство' ? devTypeOf(g) : '', g.cond === 'used' ? 'Б/У' : 'Новый'].filter(Boolean).join(' • ');
       const wa = cWa(`Здравствуйте! Интересует ${g.title}${vars.length === 1 ? ' (' + vars[0].sim + ')' : ''}, ${cPrice(g)}. Есть в наличии?`);
       const q = encodeURIComponent(g.title);
       return `<div class="mt-2 rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
@@ -3624,7 +3643,7 @@
         ${vars.length > 1 ? `<div class="mt-1.5 space-y-0.5">${vars.map(v => `<div class="flex justify-between text-[11px] text-blue-100/80"><span>${escH(v.sim)}</span><span class="num">${sfShowQty() ? v.qty + ' шт. • ' : ''}${v.min === v.max ? fmt(v.min) : 'от ' + fmt(v.min)}</span></div>`).join('')}</div>` : vars.length === 1 ? `<div class="text-[11px] text-blue-100/70 mt-0.5">${escH(vars[0].sim)}</div>` : ''}
         <div class="flex flex-wrap gap-1.5 mt-2">
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Заказать в WhatsApp</a>` : ''}
-          ${g.cat === 'iphone' ? `<button onclick="sendQuickAiQuestion(decodeURIComponent('${q}') + ' в рассрочку')" class="px-2.5 py-1 rounded-lg sf-chip text-[11px] font-semibold cursor-pointer">Рассрочка</button>` : ''}
+          ${g.cat !== 'accessory' ? `<button onclick="sendQuickAiQuestion(decodeURIComponent('${q}') + ' в рассрочку')" class="px-2.5 py-1 rounded-lg sf-chip text-[11px] font-semibold cursor-pointer">Рассрочка</button>` : ''}
         </div></div>`;
     }
     function cList(groups, limit = 4) {
@@ -3703,22 +3722,42 @@
       // ДРУГИЕ БРЕНДЫ И ТОВАРЫ, РЕМОНТ, СПРАВКА ВНЕ ПРОДАЖ
       const waBtn = (text, label) => { const u = cWa(text); return u ? `<a href="${u}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">${label}</a>` : ''; };
       const BRANDS = [[/samsung|самсунг|galaxy|галакси/, 'Samsung'], [/xiaomi|сяоми|ксиаоми|redmi|редми|poco|поко/, 'Xiaomi'], [/honor|хонор/, 'Honor'], [/huawei|хуавей/, 'Huawei'], [/realme|реалми/, 'Realme'], [/oppo|оппо/, 'Oppo'], [/vivo|виво/, 'Vivo'], [/pixel|пиксель/, 'Google Pixel'], [/tecno|техно|infinix|инфиникс/, 'Tecno / Infinix'], [/android|андроид/, 'Android']];
+      const instIntent = has(/рассроч|кредит|в месяц|ежемесяч|частями|долями|платеж|переплат/) || !!f0.months || !!f0.monthly;
+      const devGroups = cDevMatch(t);
+      let devTarget = null, devMulti = null;
+      const inBudget = g => g.filter(x => (!f.max || x.min <= f.max) && (!f.min || x.min >= f.min));
+      const devList = (g, head) => {
+        cctx.f = null;
+        if (f.max || f.min) { const b = inBudget(g); if (!b.length) { cctx.lastGroups = g; return { html: P(`В этом бюджете сейчас нет. Ближайшие варианты:`) + cList(g, 3), chips: ['В рассрочку', 'Что в наличии?'] }; } g = b; }
+        cctx.lastGroups = g; return { html: P(head) + cList(g, 4), chips: ['В рассрочку', 'Что в наличии?'] };
+      };
+      const devPick = g => { g = inBudget(g).length ? inBudget(g) : g; if (g.length > 1) devMulti = g; devTarget = g[0]; };
+      const modelTok = (t.match(/(?<![a-zа-яё0-9])[a-z]{1,4}\d{1,3}[a-z]*(?![a-zа-яё0-9])/g) || []).filter(w => !/^(\d+)?(gb|tb)$/.test(w));
       const brand = BRANDS.find(([re]) => re.test(t));
       if (brand && !has(/перен|перекин|скопир/)) {
         const bre = brand[0];
         if (has(/trade|трейд|выкуп|сдать|обмен|сколько дадите|примете|принимаете|оцен/)) return { html: P(`В trade-in и выкуп принимаем только iPhone. ${brand[1]} не принимаем.`), chips: ['Оценить мой телефон', 'Что в наличии?'] };
-        const g = cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && bre.test(cn(x.title))));
-        if (g.length) { cctx.lastGroups = g; return { html: P(`${brand[1]} в наличии:`) + cList(g, 4), chips: ['Что в наличии?'] }; }
-        return { html: P(`${brand[1]} сейчас нет в наличии. Мы специализируемся на Apple: iPhone новые и Б/У с гарантией, аксессуары. Под заказ — напишите в WhatsApp.`) + waBtn(`Здравствуйте! Интересует ${brand[1]}. Можно под заказ?`, 'Спросить в WhatsApp'), chips: ['Что в наличии?', 'Самый дешёвый iPhone'] };
+        const g = devGroups.length ? devGroups : cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && x.cat !== 'accessory' && bre.test(cn(x.title + ' ' + (x.meta || '')))));
+        const miss = modelTok.length && !g.some(x => modelTok.some(w => cn(x.title).replace(/\s/g, '').includes(w))) ? `${modelTok[0].toUpperCase()} сейчас нет. ` : '';
+        if (g.length && instIntent && !miss) devPick(g);
+        else if (g.length) return devList(g, `${miss}${brand[1]} в наличии:`);
+        else return { html: P(`${brand[1]} сейчас нет в наличии. Мы специализируемся на Apple: iPhone новые и Б/У с гарантией, аксессуары. Под заказ — напишите в WhatsApp.`) + waBtn(`Здравствуйте! Интересует ${brand[1]}. Можно под заказ?`, 'Спросить в WhatsApp'), chips: ['Что в наличии?', 'Самый дешёвый iPhone'] };
       }
-      const OTHER = [[/ipad|айпад|планшет/, 'iPad', /ipad|pad/], [/macbook|макбук|ноутбук|imac|аймак|(?<![а-яёa-z])mac(?![а-яёa-z])/, 'Mac', /macbook|imac|mac /], [/apple\s*watch|эпл\s*вотч|(?<![а-яёa-z])вотч|watch|(?<![а-яёa-z])часы|смарт.?час/, 'Apple Watch', /watch|часы/], [/airtag|эйртег|аиртег/, 'AirTag', /airtag/], [/pencil|пенсил|стилус/, 'Apple Pencil', /pencil/], [/playstation|ps5|пс5|xbox|приставк|колонк|jbl|dyson|дайсон/, '', null]];
-      const oth = has(/часы работ|во сколько|до скольки/) ? null : OTHER.find(([re]) => re.test(t));
+      const OTHER = [[/ipad/, 'iPad', /ipad/], [/планшет|(?<![a-z])tab(?![a-z])|(?<![a-z])pad(?![a-z])/, 'Планшеты', /планшет|ipad|(?<![a-z])pad|(?<![a-z])tab/], [/macbook|макбук|ноутбук|imac|аймак|(?<![а-яёa-z])mac(?![а-яёa-z])/, 'Mac', /macbook|imac|mac /], [/apple\s*watch|эпл\s*вотч|(?<![а-яёa-z])вотч|watch|(?<![а-яёa-z])часы|смарт.?час/, 'Apple Watch', /watch|часы/], [/airtag|эйртег|аиртег/, 'AirTag', /airtag/], [/pencil|пенсил|стилус/, 'Apple Pencil', /pencil/], [/playstation|ps5|пс5|xbox|приставк|колонк|jbl|dyson|дайсон/, '', null]];
+      const oth = devTarget || has(/часы работ|во сколько|до скольки/) ? null : OTHER.find(([re]) => re.test(t));
       if (oth) {
         if (!oth[2]) return { html: P('Такого у нас нет. Мы специализируемся на Apple: iPhone, аксессуары. Спросите в WhatsApp — подскажем, можно ли привезти под заказ.') + waBtn(`Здравствуйте! Ищу: ${raw}`, 'Спросить в WhatsApp'), chips: ['Что в наличии?'] };
-        const g = cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && x.cat !== 'iphone' && oth[2].test(cn(x.title))));
-        if (g.length) { cctx.lastGroups = g; return { html: P(`${oth[1]} в наличии:`) + cList(g, 4), chips: ['Что в наличии?', 'Аксессуары'] }; }
-        return { html: P(`${oth[1]} сейчас нет в наличии. Можем привезти под заказ — напишите в WhatsApp, сообщим цену и срок.`) + waBtn(`Здравствуйте! Интересует ${oth[1]}. Можно под заказ?`, 'Заказать в WhatsApp'), chips: ['Что в наличии?', 'Аксессуары'] };
+        const g0 = cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && x.cat === 'other' && oth[2].test(cn(x.title + ' ' + (x.meta || '')))));
+        const g = devGroups.length && devGroups.every(d => g0.some(x => x.title === d.title)) ? devGroups : g0;
+        if (g.length && instIntent) devPick(g);
+        else if (g.length) return devList(g, `${oth[1]} в наличии:`);
+        else return { html: P(`${oth[1]} сейчас нет в наличии. Можем привезти под заказ — напишите в WhatsApp, сообщим цену и срок.`) + waBtn(`Здравствуйте! Интересует ${oth[1]}. Можно под заказ?`, 'Заказать в WhatsApp'), chips: ['Что в наличии?', 'Аксессуары'] };
       }
+      if (!devTarget && devGroups.length && !brand && !oth && !has(/iphone/)) {
+        if (instIntent) devPick(devGroups);
+        else return devList(devGroups, devGroups.length === 1 ? 'Да, есть:' : 'В наличии:');
+      }
+      if (f0.acc && instIntent && !hasModelFilter({ ...f0, storage: undefined, colors: undefined })) return { html: P('Рассрочку оформляем на телефоны, планшеты и часы. Аксессуары оплачиваются сразу: наличными или переводом. Можно добавить аксессуар к телефону в рассрочку одной покупкой — уточните у продавца.'), chips: ['Аксессуары', 'Что в наличии?'] };
       if (has(/ремонт|замен[а-яёәіңғүұқөһa-z]* (экран|дисплей|стекл|батаре|аккум|акб|корпус)|разбил|сломал|не включ|не заряж|чинит|починит/)) return { html: P(`Ремонт по телефону${cfg.phone ? ' ' + cfg.phone : ''} — подскажем, что можно сделать. Если телефон повреждён, его можно сдать в trade-in: оценим после осмотра и зачтём в покупку нового.`) + waBtn('Здравствуйте! Вопрос по ремонту телефона.', 'Написать в WhatsApp'), chips: ['Оценить мой телефон', 'Что в наличии?'] };
       if (has(/imei|имей|серийн/) && !has(/провер[а-яёәіңғүұқөһa-z]* (на|по) сайт/) ) return { html: P('IMEI можно узнать: набрать *#06#, или Настройки → Основные → Об этом устройстве. У нас IMEI каждого телефона указан в чеке и гарантийном талоне, его можно проверить на checkcoverage.apple.com.'), chips: ['Это оригинал?', 'Гарантия'] };
       if (has(/вернуть|возврат|не подошел|не подошёл|передумал/)) return { html: P(`Возврат и обмен — по закону о защите прав потребителей РК: товар без следов использования, в полной комплектации, с чеком. Подробности по телефону${cfg.phone ? ' ' + cfg.phone : ''}.`), chips: ['Гарантия', 'Адрес и график'] };
@@ -3790,22 +3829,29 @@
       }
 
       // РАССРОЧКА
-      if (!isCompare && (has(/рассроч|кредит|в месяц|ежемесяч|частями|долями|kaspi red|каспи ред|платеж|переплат/) || f.monthly || (f0.months && !has(/гарант/) && (hasModelFilter(f) || (cctx.lastGroups || []).length)))) {
+      if (devTarget || !isCompare && (has(/рассроч|кредит|в месяц|ежемесяч|частями|долями|kaspi red|каспи ред|платеж|переплат|home credit|хоум|halyk|халык/) || f.monthly || (f0.months && !has(/гарант/) && (hasModelFilter(f) || (cctx.lastGroups || []).length)))) {
         const banks = cBanks();
-        if (f.monthly) {
-          const phones = cGroup(cUnits({ ...f, onlyPhones: true, monthly: undefined })).filter(g => g.cat === 'iphone');
+        if (f.monthly && !devTarget) {
+          const phones = cGroup(cUnits({ ...f, noAcc: true, onlyPhones: has(/iphone/), monthly: undefined }));
           const ok = phones.filter(g => (cInstallment(g.min, f.months)[0] || {}).monthly <= f.monthly);
           if (!ok.length) return { html: P(`С платежом до ${fmt(f.monthly)} в месяц сейчас ничего не подходит. Попробуйте срок подольше или посмотрите Б/У.`), chips: ['iPhone Б/У', 'Самый дешёвый iPhone'] };
           return { html: P(`С платежом до ${fmt(f.monthly)} в месяц подойдут:`) + ok.slice(0, 4).map(g => { const best = cInstallment(g.min, f.months)[0]; return cCard(g) + `<div class="text-[11px] text-cyan-200 mt-1">≈ ${fmt(best.monthly)}/мес • ${escH(best.label)}</div>`; }).join(''), chips: ['Что в наличии?'] };
         }
-        let target = null;
-        if (hasModelFilter(f)) { const r = cSearch({ ...f, onlyPhones: true }); target = r.groups[0]; }
-        else if (cctx.lastGroups && cctx.lastGroups.length) target = cctx.lastGroups[0];
+        let target = devTarget;
+        if (target) f = { months: f0.months || (followUp ? f.months : undefined) };
+        else if (hasModelFilter(f)) { const r = cSearch({ ...f, onlyPhones: true }); target = r.groups[0]; }
+        else if (cctx.lastGroups && cctx.lastGroups.length) { target = cctx.lastGroups[0]; const lg = cctx.lastGroups.filter(g => g.cat === 'other'); if (lg.length > 1 && lg.length === cctx.lastGroups.length) devMulti = lg; }
+        if (devMulti) {
+          cctx.f = null; cctx.lastGroups = devMulti;
+          const rows = devMulti.slice(0, 5).map(g => { const best = cInstallment(g.min, f.months)[0]; return cCard(g) + (best ? `<div class="text-[11px] text-cyan-200 mt-1">от ${fmt(best.monthly)}/мес • ${escH(best.label)}</div>` : ''); }).join('');
+          return { html: P(`Рассрочка${f.months ? ' на ' + f.months + ' мес.' : ''} — минимальный платёж:`) + rows + P('\nНажмите «Рассрочка» под моделью — покажу все банки и сроки.'), chips: ['Адрес и график', 'Способы оплаты'] };
+        }
         if (!target) {
           const list = banks.filter(b => monthsOf(b.label)).map(b => `• ${b.label} — +${b.markup}% к цене`).join('\n');
           const noTerm = f.months && !banks.some(b => monthsOf(b.label) === f.months) ? `На ${f.months} мес. рассрочки нет.\n\n` : '';
           return { html: P(`${noTerm}${has(/переплат|без процент|0%/) ? 'Без переплаты — только при оплате сразу. В рассрочку банк добавляет наценку, она зависит от срока.\n\n' : ''}Оформляем рассрочку в магазине:\n${list || '• Kaspi, Halyk, Home Credit'}\n\nНапишите модель — посчитаю платёж в месяц. Например: «17 Pro 256 в рассрочку на 24 месяца».`), chips: ['17 Pro в рассрочку', '16 на 12 месяцев', 'Платёж до 30 000 в месяц'] };
         }
+        if (target.cat === 'accessory') return { html: P(`Рассрочку оформляем на телефоны и планшеты. ${target.title} — ${cPrice(target)}, оплата сразу: наличными или переводом.`), chips: ['Что в наличии?', 'Способы оплаты'] };
         const tv = Object.values(target.vars || {}).filter(v => v.sim);
         if (tv.length > 1 && !f.sim) {
           cctx.f = { ...f }; cctx.lastGroups = [target];
@@ -3816,7 +3862,7 @@
         }
         const plans = cInstallment(target.min, f.months);
         if (!plans.length) return { html: P(`На ${f.months} мес. рассрочки нет. Доступные сроки: ${[...new Set(banks.map(b => monthsOf(b.label)).filter(Boolean))].sort((a, b) => a - b).join(', ')} мес.`), chips: [`${target.title} на 12 месяцев`] };
-        cctx.f = { ...f }; cctx.lastGroups = [target];
+        cctx.f = target.cat === 'iphone' ? { ...f } : null; cctx.lastGroups = [target];
         html = P(`${target.title}${tv.length === 1 ? ' (' + tv[0].sim + ')' : ''} — ${fmt(target.min)} при оплате сразу.\nРассрочка:`) +
           `<div class="mt-2 rounded-xl border border-white/10 overflow-hidden">${plans.map(p => `<div class="px-3 py-1.5 border-b border-white/5 last:border-0"><div class="flex justify-between items-baseline gap-2 text-[12px]"><span class="text-blue-100 truncate">${escH(p.label.replace(/\s*—\s*/, ' · '))}</span><span class="text-white font-semibold num whitespace-nowrap">${fmt(p.monthly)}/мес</span></div><div class="text-[10.5px] text-blue-200/60 text-right num">всего ${fmt(p.total)}</div></div>`).join('')}</div>` +
           P('\nОформление в магазине по удостоверению личности, решение банка — за несколько минут.');
