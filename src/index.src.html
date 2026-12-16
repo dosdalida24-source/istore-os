@@ -6397,6 +6397,8 @@
     }
 
     // ======== ПОЛНЫЙ ОТЧЁТ: смена или день. Один расчёт для экрана, печати и Telegram ========
+    // Сколько наличными внесено по чеку (учитывает старые чеки без разбивки)
+    function saleCashPart(s) { return s.cashPaid != null ? s.cashPaid : (s.payMode === 'cash' && !s.tradeInCredit ? s.totalPaid : 0); }
     function buildReport(sales, rets, tiPays) {
       const F = { sales, rets, tiPays, qrBy: {}, term: {}, total: 0, cash: 0, change: 0, transfer: 0, legacy: 0, qr: 0, qrFee: 0, inst: {}, instSum: 0, instFee: 0, credit: 0, cost: 0, fees: 0, units: 0 };
       sales.forEach(s => {
@@ -6415,7 +6417,7 @@
         }
       });
       F.refunds = rets.reduce((a, r) => a + (r.refundAmount || 0), 0);
-      F.cashRefunds = rets.reduce((a, r) => { const sl = db.sales.find(x => x.id === r.saleId); const share = sl && sl.totalPaid ? Math.max(0, sl.cashPaid || 0) / sl.totalPaid : 1; return a + Math.round((r.refundAmount || 0) * share); }, 0);
+      F.cashRefunds = rets.reduce((a, r) => { const sl = db.sales.find(x => x.id === r.saleId); const sc = sl ? saleCashPart(sl) : 0; const share = sl && sl.totalPaid ? Math.min(1, Math.max(0, sc) / sl.totalPaid) : 1; return a + Math.round((r.refundAmount || 0) * share); }, 0);
       F.refundedCost = rets.reduce((a, r) => a + (r.refundedCost || 0), 0);
       F.refundedFee = rets.reduce((a, r) => a + (r.refundedBankFee || 0), 0);
       F.tiCash = tiPays.reduce((a, d) => a + (d.paid || 0), 0);
@@ -6670,7 +6672,7 @@
       while (staff.length < 3) staff.push({ name: '', time: '' });
       const out = [];
       (z.expenses || []).forEach(e => out.push([e.type, e.sum, e.name, e.pay]));
-      R.rets.forEach(r => { const sl = db.sales.find(x => x.id === r.saleId); const cash = sl && sl.totalPaid ? (sl.cashPaid || 0) / sl.totalPaid >= 0.5 : true; out.push(['Возврат', r.refundAmount || 0, `${r.saleNum || ''} ${r.itemsSummary || ''}`.trim(), cash ? 'Нал' : 'Безнал']); });
+      R.rets.forEach(r => { const sl = db.sales.find(x => x.id === r.saleId); const cash = sl && sl.totalPaid ? saleCashPart(sl) / sl.totalPaid >= 0.5 : true; out.push(['Возврат', r.refundAmount || 0, `${r.saleNum || ''} ${r.itemsSummary || ''}`.trim(), cash ? 'Нал' : 'Безнал']); });
       R.tiPays.forEach(d => out.push([isBuyout(d) ? 'Скупка' : 'Trade-in', d.paid || 0, tradeInTitle(d), 'Нал']));
       if (R.change) out.push(['Trade-in', R.change, 'Разница клиенту', 'Нал']);
       while (out.length < 4) out.push(['', 0, '', '']);
@@ -6941,7 +6943,9 @@
     // клиент передумал покупать — выдаём деньги за телефон
     function payoutTradeInCash(id) {
       const d = db.docs.find(x => x.id === id);
-      if (!d || !confirm(`Выдать клиенту ${d.clientName || ''} ${fmt(d.paid)} наличными?`)) return;
+      if (!d) return;
+      if (!storeShift()) return notify('Сначала откройте смену — наличные выдаются из кассы', true);
+      if (!confirm(`Выдать клиенту ${d.clientName || ''} ${fmt(d.paid)} наличными?`)) return;
       d.payoutMode = 'cash';
       d.payoutBy = sessionUser.id;
       d.payoutAt = nowStr();
@@ -7018,7 +7022,19 @@
       return (tiDoc ? `Trade-in −${fmt(c.credit)}` + (parts.length ? ' + ' : '') : '') + parts.join(' + ');
     }
 
-    function completeSale() {
+    // Перед продажей подтягиваем свежие данные: телефон мог долго лежать в фоне, а товар уже продали с другого устройства
+    let saleBusy = false;
+    async function freshFirst(fn) {
+      if (saleBusy) return;
+      if (Cloud.enabled && Cloud.key && Cloud.ready && Date.now() - (Cloud.lastPullAt || 0) > 8000) {
+        saleBusy = true;
+        try { await Promise.race([Cloud.pull(), new Promise(r => setTimeout(r, 5000))]); } catch (e) {} finally { saleBusy = false; }
+      }
+      return fn();
+    }
+    function completeSale() { return freshFirst(completeSaleNow); }
+    function submitReturn() { return freshFirst(submitReturnNow); }
+    function completeSaleNow() {
       const calc = recalculatePayment();
       if (document.getElementById('btn-complete-sale').disabled) return;
 
@@ -7425,6 +7441,7 @@
       const dup = nomByName(cat, name);
       if (!n) {
         if (dup) return notify(`Уже есть: ${dup.code} «${dup.name}»`, true);
+        db.nomenclature.forEach(x => { const c = parseInt(String(x.code || '').replace(/\D/g, ''), 10); if (c > (db.seq.nom || 0)) db.seq.nom = c; });
         db.seq.nom = (db.seq.nom || 0) + 1;
         n = { id: uid('nom'), code: nomCode(db.seq.nom), name, cat, barcode: cat === 'iphone' ? '' : barcode, meta, retail: price || 0, createdAt: nowStr(), ts: Date.now() };
         db.nomenclature.push(n);
@@ -7958,13 +7975,14 @@
       m.classList.remove('flex');
     }
 
-    function submitReturn() {
+    function submitReturnNow() {
       const saleId = document.getElementById('ret-sale-hidden-id').value;
       const sale = db.sales.find(s => s.id === saleId);
       if (!sale) return;
 
       const reason = document.getElementById('ret-reason').value.trim();
       if (!reason) return notify('Укажите причину возврата', true);
+      if (saleCashPart(sale) > 0 && !storeShift()) return notify('Сначала откройте смену — наличные выдаются из кассы', true);
 
       const stockAction = document.getElementById('ret-stock-action').value;
       const inputs = Array.from(document.querySelectorAll('[id^="ret-qty-inp-"]'));
@@ -8970,7 +8988,9 @@
     function eanCheck(d12) { let s = 0; for (let i = 0; i < 12; i++) s += (+d12[i]) * (i % 2 ? 3 : 1); return (10 - s % 10) % 10; }
     function ensureSku(it) {
       if (!it.sku) {
-        db.skuSeq = (db.skuSeq || 6000) + 1;
+        let mx = db.skuSeq || 6000;
+        db.stock.forEach(x => { const s = String(x.sku || ''); if (/^23\d{11}$/.test(s)) mx = Math.max(mx, parseInt(s.slice(2, 12), 10)); });
+        db.skuSeq = mx + 1;
         const b = '23' + String(db.skuSeq).padStart(10, '0');
         it.sku = b + eanCheck(b);
         persist();
@@ -9497,6 +9517,7 @@
       const imei2 = g('ti-imei2').replace(/\D/g, ''), serial = g('ti-serial').toUpperCase();
       if (imei2 && !/^\d{15}$/.test(imei2)) return notify('IMEI 2 должен состоять из 15 цифр', true);
       const credit = document.getElementById('ti-credit').checked;
+      if (!credit && !storeShift()) return notify('Сначала откройте смену — наличные выдаются из кассы', true);
       const isNew = tiCur.band === 7, batt = isNew || tiCur.band === 6 ? 100 : (Number(g('ti-batt')) || 0);
       const simTxt = document.getElementById('ti-sim-label').value;
       if (!simTxt) return notify('Выберите SIM: SIM + eSIM или Dual eSIM', true);
