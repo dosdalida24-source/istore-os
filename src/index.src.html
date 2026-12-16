@@ -251,7 +251,10 @@
       }
       #print-modal > div, #doc-print-modal > div { box-shadow: none !important; border-radius: 0 !important; max-width: 100% !important; width: 100% !important; padding: 8mm 10mm !important; margin: 0 !important; animation: none !important; }
       .no-print { display: none !important; }
+      .z-a4 { page: zA4; }
+      #doc-print-modal > div:has(.z-a4) { padding: 0 !important; }
     }
+    @page zA4 { size: A4; margin: 10mm 12mm; }
   </style>
 </head>
 <body>
@@ -1244,7 +1247,10 @@
                 <button onclick="setZRange('month')" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold cursor-pointer">Месяц</button>
                 <button onclick="setZRange('all')" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold cursor-pointer">Всё</button>
               </div>
-              <button onclick="exportShiftArchive()" class="sm:ml-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Скачать Excel</button>
+              <div class="sm:ml-auto flex gap-1.5">
+                <button onclick="downloadShiftWord(zInRange().filter(z => z.startCash != null).reverse())" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Скачать Word</button>
+                <button onclick="exportShiftArchive()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Скачать Excel</button>
+              </div>
             </div>
             <div id="z-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
             <div id="z-list" class="card overflow-hidden"></div>
@@ -1773,6 +1779,7 @@
         <div class="text-xs text-zinc-500">Печать документа (A4)</div>
         <div class="flex gap-2">
           <button onclick="closeDocPrint()" class="px-3.5 py-1.5 rounded-lg border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold cursor-pointer">Закрыть</button>
+          <button id="doc-print-word" class="hidden px-3.5 py-1.5 rounded-lg border border-blue-300 text-blue-700 hover:bg-blue-50 text-xs font-semibold cursor-pointer">Скачать Word</button>
           <button onclick="printDocumentNow()" class="px-4 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-semibold cursor-pointer">Печать</button>
         </div>
       </div>
@@ -5237,6 +5244,7 @@
       m.classList.add('flex');
     }
     function closeDocPrint() {
+      $('doc-print-word').classList.add('hidden');
       const m = $('doc-print-modal');
       m.classList.add('hidden');
       m.classList.remove('flex');
@@ -6685,11 +6693,11 @@
       notify('Смена закрыта');
     }
     // Печать отчёта смены по форме магазина
-    function printShiftReport(zid) {
-      const z = (db.shiftReports || []).find(x => x.id === zid); if (!z) return;
+    // Отчёт смены в форме IMOB: одна разметка для печати (A4 на весь лист) и для Word
+    function shiftReportHtml(z, word) {
       const R = shiftCashReport(z.openedAt, parseDt(z.closedAt) + 60000);
       const brand = db.storefrontCfg.brandName || '';
-      const B = 'border:1px solid #000;padding:6px 8px', H = B + ';background:#e8e8e8;font-weight:700;text-align:center';
+      const f = word ? '13pt' : '17px';
       const money = v => v ? fmt(v) : '';
       const staff = (z.staff || []).slice();
       while (staff.length < 3) staff.push({ name: '', time: '' });
@@ -6698,31 +6706,63 @@
       R.rets.forEach(r => { const sl = db.sales.find(x => x.id === r.saleId); const cash = sl && sl.totalPaid ? saleCashPart(sl) / sl.totalPaid >= 0.5 : true; out.push(['Возврат', r.refundAmount || 0, `${r.saleNum || ''} ${r.itemsSummary || ''}`.trim(), cash ? 'Нал' : 'Безнал']); });
       R.tiPays.forEach(d => out.push([isBuyout(d) ? 'Скупка' : 'Trade-in', d.paid || 0, tradeInTitle(d), TI_SRC_SHORT[tiSrcOf(d)]]));
       if (R.change) out.push(['Trade-in', R.change, 'Разница клиенту', 'Нал']);
-      while (out.length < 4) out.push(['', 0, '', '']);
+      while (out.length < 5) out.push(['', 0, '', '']);
       const date = (z.closedAt || '').split(' ')[0];
       const bottom = [['Наличные', R.cash + R.legacy]];
       if (R.transfer) bottom.push(['Перевод', R.transfer]);
       bottom.push(['Kaspi POS-терминал', R.term.Kaspi || 0], ['Halyk POS-терминал', R.term.Halyk || 0]);
       Object.entries(R.term).filter(([k]) => k !== 'Kaspi' && k !== 'Halyk').forEach(([k, v]) => bottom.push([k, v]));
       bottom.push(['Инкассация (Сейф)', z.collect || 0], ['Излишек', z.diff > 0 ? z.diff : 0], ['Недостача', z.diff < 0 ? -z.diff : 0]);
-      $('doc-print-sheet').innerHTML = `<div style="font-family:'Times New Roman',serif;color:#000">
-        <div style="text-align:center;font-size:26px;font-weight:800;letter-spacing:1px">${escH(brand.toUpperCase())}</div>
-        <div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px;margin:10px 0 8px"><span>Дата: ${escH(date)}</span><span>Начало дня: ${fmt(z.startCash)}</span></div>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="2" style="${H}">На смене</td></tr>
-          <tr><td style="${H};width:50%">ФИО</td><td style="${H}">Время</td></tr>
-          ${staff.map(x => `<tr><td style="${B};height:22px">${escH(x.name)}</td><td style="${B};text-align:center">${escH(x.time || '')}</td></tr>`).join('')}</table>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="2" style="${H}">ИТОГОВЫЙ ОТЧЕТ</td></tr>
-          <tr><td style="${B};font-weight:700;text-align:center;width:38%">Сумма</td><td style="${B};font-weight:800;text-align:center">${fmt(R.total)}</td></tr></table>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><tr><td colspan="4" style="${H}">ВОЗВРАТЫ И РАСХОДЫ</td></tr>
-          <tr><td style="${B};width:22%"></td><td style="${H};background:none">сумма</td><td style="${H};background:none">наименование</td><td style="${H};background:none;width:16%">Нал/безнал</td></tr>
-          ${out.map(r => `<tr><td style="${B};height:20px">${escH(r[0])}</td><td style="${B};text-align:right">${money(r[1])}</td><td style="${B}">${escH(r[2])}</td><td style="${B};text-align:center">${escH(r[3])}</td></tr>`).join('')}</table>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:22px">
-          ${bottom.map(([l, v]) => `<tr><td style="${B};font-weight:700;width:28%">${escH(l)}</td><td style="${B};text-align:right">${money(v)}</td></tr>`).join('')}</table>
-        <div style="font-weight:700;font-size:13px">Конец дня: ${fmt(z.endCash)}</div>
+      // высота строк подбирается так, чтобы отчёт занял ровно один лист A4
+      const rows = 5 + 2 + 2 + out.length + bottom.length, dense = rows > 24;
+      const fs = word ? (dense ? '10.5pt' : '12pt') : (dense ? '13px' : '16px'), pad = word ? (dense ? '2pt 6pt' : '4pt 7pt') : (dense ? '3px 10px' : '6px 12px');
+      const gap = word ? (dense ? '9pt' : '14pt') : (dense ? '14px' : '22px');
+      const rh = word ? Math.max(13, Math.min(22, Math.floor(540 / rows))) + 'pt' : Math.max(20, Math.min(38, Math.floor(760 / rows))) + 'px';
+      const B = `border:1px solid #000;padding:${pad};font-size:${fs}`, H = B + ';background:#e8e8e8;font-weight:700;text-align:center';
+      const T = `width:100%;border-collapse:collapse;margin-bottom:${gap}`;
+      const td = (st, v) => `<td style="${st};height:${rh}">${v}</td>`;
+      return `<div style="font-family:'Times New Roman',serif;color:#000">
+        <div style="text-align:center;font-size:${word ? '26pt' : '44px'};font-weight:800;letter-spacing:2px;margin-bottom:${word ? '8pt' : '14px'}">${escH(brand.toUpperCase())}</div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:${word ? '8pt' : '14px'}"><tr>
+          <td style="font-weight:700;font-size:${f};padding:0">Дата: ${escH(date)}</td>
+          <td style="font-weight:700;font-size:${f};padding:0;text-align:right">Начало дня: ${fmt(z.startCash)}</td></tr></table>
+        <table style="${T}"><tr><td colspan="2" style="${H}">На смене</td></tr>
+          <tr><td style="${H};width:60%">ФИО</td><td style="${H}">Время</td></tr>
+          ${staff.map(x => `<tr>${td(B, escH(x.name))}${td(B + ';text-align:center', escH(x.time || ''))}</tr>`).join('')}</table>
+        <table style="${T}"><tr><td colspan="2" style="${H}">ИТОГОВЫЙ ОТЧЕТ</td></tr>
+          <tr>${td(B + ';font-weight:700;text-align:center;width:38%', 'Сумма')}${td(B + ';font-weight:800;text-align:center', fmt(R.total))}</tr></table>
+        <table style="${T}"><tr><td colspan="4" style="${H}">ВОЗВРАТЫ И РАСХОДЫ</td></tr>
+          <tr><td style="${B};width:20%"></td><td style="${H};background:none;width:20%">сумма</td><td style="${H};background:none">наименование</td><td style="${H};background:none;width:17%">Нал/безнал</td></tr>
+          ${out.map(r => `<tr>${td(B, escH(r[0]))}${td(B + ';text-align:right', money(r[1]))}${td(B, escH(r[2]))}${td(B + ';text-align:center', escH(r[3]))}</tr>`).join('')}</table>
+        <table style="${T}">
+          ${bottom.map(([l, v]) => `<tr>${td(B + ';font-weight:700;width:38%', escH(l))}${td(B + ';text-align:right', money(v))}</tr>`).join('')}</table>
+        <div style="font-weight:700;font-size:${f}">Конец дня: ${fmt(z.endCash)}</div>
       </div>`;
+    }
+    function printShiftReport(zid) {
+      const z = (db.shiftReports || []).find(x => x.id === zid); if (!z) return;
+      $('doc-print-sheet').innerHTML = `<div class="z-a4">${shiftReportHtml(z, false)}</div>`;
+      $('doc-print-word').classList.remove('hidden');
+      $('doc-print-word').onclick = () => downloadShiftWord([z]);
       closeGenModal();
       if (labelPrintCleanup) labelPrintCleanup();
       const m = $('doc-print-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    // Word (.doc): одна смена или все смены периода, каждая на своём листе A4
+    function downloadShiftWord(list) {
+      if (!list || !list.length) return notify('За период закрытых смен нет', true);
+      const body = list.map((z, i) => (i ? '<br clear="all" style="page-break-before:always">' : '') + shiftReportHtml(z, true)).join('');
+      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Отчёт смены</title>
+        <style>@page WordSection1 { size: 595.3pt 841.9pt; margin: 36pt 40pt; } div.WordSection1 { page: WordSection1; } table { mso-table-lspace: 0; mso-table-rspace: 0; }</style></head>
+        <body><div class="WordSection1">${body}</div></body></html>`;
+      const blob = new Blob(['﻿', html], { type: 'application/msword' });
+      const a = document.createElement('a');
+      const d = s => (s.closedAt || '').split(' ')[0].split('.').reverse().join('-');
+      a.href = URL.createObjectURL(blob);
+      a.download = list.length === 1 ? `Otchet_smeny_${d(list[0])}.doc` : `Otchety_smen_${d(list[0])}_${d(list[list.length - 1])}.doc`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      logEvent('sales', 'Отчёт смены в Word', `${list.length} ${plural(list.length, 'смена', 'смены', 'смен')}`);
     }
     function scanAvailableImei() {
       const phone = db.stock.find(x => x.cat === 'iphone' && x.qty > 0 && !cart.some(c => c.stockId === x.id));
@@ -7558,7 +7598,7 @@
       if (!list.length) { $('z-list').innerHTML = '<div class="p-10 text-center text-xs text-zinc-400">За период закрытых смен нет</div>'; return; }
       const res = z => z.counted == null ? '<span class="text-zinc-400">не пересчитана</span>' : z.diff === 0 ? '<span class="text-emerald-700 font-semibold">сходится</span>' : `<span class="${z.diff > 0 ? 'text-amber-700' : 'text-rose-700'} font-semibold">${z.diff > 0 ? 'излишек +' : 'недостача −'}${fmt(Math.abs(z.diff))}</span>`;
       const tm = t => (t || '').split(' ')[1] ? (t || '').split(' ')[1].slice(0, 5) : '';
-      const pbtn = z => `<button onclick="printShiftReport('${z.id}')" class="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-semibold cursor-pointer">Печать</button>`;
+      const pbtn = z => `<span class="inline-flex gap-1.5"><button onclick="printShiftReport('${z.id}')" class="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-semibold cursor-pointer">Печать</button><button onclick="downloadShiftWord([db.shiftReports.find(x => x.id === '${z.id}')])" class="px-3 py-1.5 rounded-lg border border-blue-300 text-blue-700 bg-white text-xs font-semibold cursor-pointer">Word</button></span>`;
       const th = 'py-2.5 px-3 font-semibold', td = 'py-2.5 px-3';
       $('z-list').innerHTML = `<div class="hidden lg:block overflow-x-auto"><table class="w-full text-xs">
         <thead><tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide text-zinc-500 text-left">
@@ -7603,7 +7643,7 @@
       const wb = X.utils.book_new();
       X.utils.book_append_sheet(wb, ws, 'Смены');
       const from = $('z-from').value || 'начало', to = $('z-to').value || todayIso();
-      X.writeFile(wb, `Смены_${from}_${to}.xlsx`);
+      X.writeFile(wb, `Smeny_${from}_${to}.xlsx`);
       logEvent('sales', 'Выгрузка архива смен', `${rows.length} смен, ${from} — ${to}`);
     }
     function rrNumber(iso) {
