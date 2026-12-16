@@ -2005,6 +2005,8 @@
       relinkNomenclature(d);
       dedupeDocNums(d);
       renumberAllOnce(d);
+      if (!Array.isArray(d.shiftReports)) d.shiftReports = [];
+      repairCashChain(d);
       d.version = APP_VERSION;
       return d;
     }
@@ -2042,6 +2044,54 @@
       if (kind === 'doc') src = src.filter(x => x.status !== 'draft'); // черновик номер не занимает
       src.forEach(x => { const s = String(x.num || ''); if (s.startsWith(prefix)) { const n = parseInt(s.slice(prefix.length), 10); if (n > max) max = n; } });
       return max;
+    }
+    // Одна смена — один отчёт о закрытии (ручное закрытие важнее автоматического)
+    function zTime(z) { return parseDt(z.closedAt) || 0; }
+    function dedupeShiftReports(d) {
+      const list = d.shiftReports || [], by = new Map();
+      list.forEach(z => {
+        const k = z.openedAt || z.id, p = by.get(k);
+        if (!p || (p.auto && !z.auto) || (!!p.auto === !!z.auto && zTime(z) < zTime(p))) by.set(k, z);
+      });
+      if (by.size === list.length) return false;
+      const keep = new Set(by.values());
+      d.shiftReports = list.filter(z => keep.has(z));
+      return true;
+    }
+    // Конец последнего закрытого дня (до момента t) = начало следующего
+    function prevEndCash(d, beforeT) {
+      dedupeShiftReports(d);
+      const list = (d.shiftReports || []).filter(z => z.endCash != null);
+      if (!list.length) return d.cashEnd != null ? d.cashEnd : null;
+      let best = null;
+      list.forEach(z => { const t = zTime(z); if (beforeT != null && t > beforeT) return; if (!best || t > zTime(best)) best = z; });
+      return best ? best.endCash : null;
+    }
+    // Разово: убираем повторные автозакрытия со старых устройств и пересчитываем цепочку начало/конец дня
+    function repairCashChain(d) {
+      if (d.cashFix1) return;
+      d.cashFix1 = true;
+      dedupeShiftReports(d);
+      const n = v => Math.round(Number(v) || 0);
+      const list = d.shiftReports.filter(z => z.endCash != null).sort((a, b) => zTime(a) - zTime(b));
+      const oldEnd = d.cashEnd;
+      let prev = null;
+      list.forEach(z => {
+        if (prev != null && z.startCash !== prev) {
+          const expCash = (z.expenses || []).filter(e => e.pay === 'Нал').reduce((a, e) => a + n(e.sum), 0);
+          const oldExp = z.expected;
+          z.startCash = prev;
+          z.expected = prev + n(z.shiftCash) - expCash;
+          if (z.counted != null && z.counted === oldExp) z.counted = z.expected;
+          z.diff = z.counted != null ? z.counted - z.expected : 0;
+          z.endCash = (z.counted != null ? z.counted : z.expected) - n(z.collect);
+          z.fixed = true;
+        }
+        prev = z.endCash;
+      });
+      if (list.length) d.cashEnd = prev;
+      const sh = d.shifts && d.shifts.store;
+      if (sh && sh.startCash != null && sh.startCash === oldEnd) sh.startAuto = true;
     }
     // Сквозная нумерация 1-2-3-4: следующий после последнего существующего, без пропусков
     function nextNum(kind, prefix, pad) {
@@ -2801,8 +2851,16 @@
     const CLOUD_CFG = /*CLOUD_CONFIG*/{ url: '', anonKey: '' }/*END_CLOUD_CONFIG*/;
     const STORE_KEY_LS = 'istore_os_store_key';
     const SHADOW_LS = 'istore_os_shadow';
-    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'modelPhotos', 'nomenclature'];
+    const COLLECTIONS = ['users', 'stock', 'sales', 'returns', 'suppliers', 'docs', 'supplierPayments', 'audit', 'modelPhotos', 'nomenclature', 'shiftReports'];
     const LOCAL_ONLY_KEYS = ['activeDraftId'];
+    // Отчёты смен раньше хранились в общих настройках — добавляем недостающие по id
+    function mergeLegacyZ(d, list) {
+      if (!list || !list.length) return;
+      d.shiftReports = d.shiftReports || [];
+      const ids = new Set(d.shiftReports.map(z => z.id));
+      list.forEach(z => { if (z && z.id && !ids.has(z.id)) { d.shiftReports.push(z); ids.add(z.id); } });
+      d.shiftReports.sort((a, b) => zTime(b) - zTime(a));
+    }
 
     function fnv(str) {
       let h = 0x811c9dc5;
@@ -2900,7 +2958,8 @@
         };
       },
       sortCol(col, arr) {
-        if (col === 'users' || col === 'suppliers') arr.sort((a, b) => (a._c || 0) - (b._c || 0));
+        if (col === 'shiftReports') arr.sort((a, b) => zTime(b) - zTime(a));
+        else if (col === 'users' || col === 'suppliers') arr.sort((a, b) => (a._c || 0) - (b._c || 0));
         else arr.sort((a, b) => (b._c || 0) - (a._c || 0));
       },
       applyRow(row) {
@@ -2924,7 +2983,10 @@
           else if (row.deleted) delete db.shifts.store; else db.shifts.store = row.data;
         } else if (col === 'settings' && !row.deleted) {
           const keepSeq = db.seq || {};
-          Object.assign(db, row.data);
+          const x = Object.assign({}, row.data);
+          if (Array.isArray(x.shiftReports)) mergeLegacyZ(db, x.shiftReports);
+          COLLECTIONS.forEach(c => delete x[c]);
+          Object.assign(db, x);
           db.seq = Object.assign({}, row.data.seq || {});
           Object.keys(keepSeq).forEach(k => { db.seq[k] = Math.max(db.seq[k] || 0, keepSeq[k] || 0); });
         } else return false;
@@ -2968,13 +3030,15 @@
           COLLECTIONS.forEach(c => d[c] = []);
           d.shifts = {};
           this.shadow = {};
+          let legacyZ = [];
           rows.forEach(r => {
             const key = r.collection + '/' + r.id;
             if (r.deleted) { this.shadow[key] = 'deleted'; return; }
             if (COLLECTIONS.includes(r.collection)) d[r.collection].push(r.data);
             else if (r.collection === 'shifts') d.shifts[r.id] = r.data;
-            else if (r.collection === 'settings') Object.assign(d, r.data);
+            else if (r.collection === 'settings') { const x = Object.assign({}, r.data); if (Array.isArray(x.shiftReports)) legacyZ = legacyZ.concat(x.shiftReports); COLLECTIONS.forEach(c => delete x[c]); Object.assign(d, x); }
           });
+          mergeLegacyZ(d, legacyZ);
           COLLECTIONS.forEach(c => this.sortCol(c, d[c]));
           db = normalizeDb(d);
           db.activeDraftId = draft;
@@ -2983,6 +3047,7 @@
           rows.forEach(r => { const key = r.collection + '/' + r.id; if (!r.deleted && recs[key]) this.shadow[key] = fnv(JSON.stringify(r.data)); });
         }
         this.lastRev = rows.reduce((m, r) => Math.max(m, r.rev), 0);
+        this.lastPullAt = Date.now();
         Storage.save(db);
         this.saveShadow();
         this.ready = true;
@@ -3062,6 +3127,7 @@
           let changed = false;
           rows.forEach(r => { if (r.collection !== 'public' && this.applyRow(r)) changed = true; this.lastRev = Math.max(this.lastRev, r.rev); });
           if (rows.length) this.saveShadow();
+          this.lastPullAt = Date.now();
           if (changed) { Storage.save(db); refreshAfterRemote(false); }
           if (!this.online) { this.online = true; this.push(); }
           if (this.status !== 'sync') this.setStatus('ok');
@@ -3089,6 +3155,7 @@
       sessionUser = me;
       fillUserBox();
       updateNavBadges();
+      if (dedupeShiftReports(db)) persist();
       autoCloseShift();
       const anyModal = ['gen-modal', 'return-modal', 'edit-stock-modal', 'print-modal', 'doc-print-modal', 'confirm-discard-modal'].some(id => !$(id).classList.contains('hidden'));
       if (anyModal) return;
@@ -6259,16 +6326,18 @@
       const staff = sh.staff || [];
       const me = staff.find(x => x.id === sessionUser.id);
       const link = 'font-semibold text-blue-700 hover:underline cursor-pointer';
-      box.innerHTML = `<div>Начало дня: ${sh.startCash != null ? `<b class="num text-zinc-900">${fmt(sh.startCash)}</b>${isAdmin() ? ` <button onclick="openStartCash()" class="${link}">изменить</button>` : ''}` : `<button onclick="openStartCash()" class="${link}">указать сумму в кассе</button>`}</div>
+      const st = shiftStart(sh);
+      box.innerHTML = `<div>Начало дня: ${st != null ? `<b class="num text-zinc-900">${fmt(st)}</b>${isAdmin() ? ` <button onclick="openStartCash()" class="${link}">изменить</button>` : ''}` : `<button onclick="openStartCash()" class="${link}">указать сумму в кассе</button>`}</div>
         <div>На смене: ${staff.map(x => `${escH(x.name)} <span class="num text-zinc-900 font-semibold">${escH(x.time || '')}</span>`).join(', ') || '—'} <button onclick="openArrival()" class="${link} ml-1">${me ? 'изменить время прихода' : 'отметить приход'}</button></div>`;
       box.classList.remove('hidden');
     }
     function openStartCash() {
       const sh = storeShift(); if (!sh) return;
-      if (sh.startCash != null && !isAdmin()) return;
+      const st = shiftStart(sh);
+      if (st != null && !isAdmin()) return;
       openGenModal(`${modalHead('Начало дня', 'Сколько наличных в кассе на начало дня')}
         <div class="p-5 space-y-3">
-          <input id="start-cash" type="number" inputmode="numeric" value="${sh.startCash != null ? sh.startCash : ''}" placeholder="0" class="w-full px-3 py-2.5 text-lg font-bold border border-zinc-300 rounded-xl num" />
+          <input id="start-cash" type="number" inputmode="numeric" value="${st != null ? st : ''}" placeholder="0" class="w-full px-3 py-2.5 text-lg font-bold border border-zinc-300 rounded-xl num" />
           <p class="text-[11px] text-zinc-500">Дальше сумма будет переноситься сама — из конца предыдущего дня.</p>
           <div class="flex justify-end gap-2"><button onclick="closeGenModal()" class="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold cursor-pointer">Отмена</button>
           <button onclick="saveStartCash()" class="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Сохранить</button></div>
@@ -6279,8 +6348,8 @@
       const raw = $('start-cash').value;
       if (raw === '') return notify('Введите сумму', true);
       const v = Math.max(0, Math.round(Number(raw) || 0));
-      const old = sh.startCash;
-      sh.startCash = v;
+      const old = shiftStart(sh);
+      sh.startCash = v; sh.startAuto = false;
       logEvent('sales', 'Начало дня', `Наличные в кассе на начало дня: ${fmt(v)}${old != null ? ` (было ${fmt(old)})` : ''}`);
       closeGenModal(); renderShiftExtra(); notify('Сохранено');
     }
@@ -6309,11 +6378,18 @@
 
     // Смена одна на весь магазин: открыл один — открыта у всех, отчёт общий
     function storeShift() { return (db.shifts || {}).store || null; }
+    // Начало дня смены: если не вводили вручную — всегда конец предыдущего закрытого дня
+    function shiftStart(sh) {
+      if (!sh) return null;
+      if (sh.startCash != null && !sh.startAuto) return sh.startCash;
+      const p = prevEndCash(db, parseDt(sh.openedAt));
+      return p != null ? p : (sh.startCash != null ? sh.startCash : null);
+    }
     function openShift() {
       autoCloseShift();
       if (storeShift()) { initSalesTab(); return notify('Смена уже открыта'); }
       const now = nowStr();
-      db.shifts.store = { openedAt: now, openedBy: sessionUser.name, openedById: sessionUser.id, startCash: db.cashEnd != null ? db.cashEnd : null,
+      db.shifts.store = { openedAt: now, openedBy: sessionUser.name, openedById: sessionUser.id, startCash: prevEndCash(db, null), startAuto: true,
         staff: [{ id: sessionUser.id, name: sessionUser.name, time: (now.split(' ')[1] || '').slice(0, 5) }] };
       logEvent('sales', 'Открытие смены', 'Смена магазина открыта');
       initSalesTab();
@@ -6451,9 +6527,12 @@
       if (!t0) return false;
       const o = new Date(t0), midnight = new Date(o.getFullYear(), o.getMonth(), o.getDate() + 1).getTime();
       if (Date.now() < midnight) return false;
+      // Сначала берём свежие данные из облака: устройство могло «проспать» закрытие смены на другом
+      if (Cloud.enabled && Cloud.key && (!Cloud.ready || Date.now() - (Cloud.lastPullAt || 0) > 20000)) return false;
+      if ((db.shiftReports || []).some(x => x.openedAt === sh.openedAt)) { delete db.shifts.store; persist(); if (currentSection === 'sales') initSalesTab(); return true; }
       const R = shiftCashReport(sh.openedAt, midnight);
+      const start = shiftStart(sh) || 0, endCash = start + R.expected;
       delete db.shifts.store;
-      const start = sh.startCash != null ? sh.startCash : (db.cashEnd || 0), endCash = start + R.expected;
       const closedAt = isoToRu(isoOf(new Date(midnight - 1000))) + ' 23:59:59';
       db.shiftReports = db.shiftReports || [];
       db.shiftReports.unshift({ id: uid('z'), openedAt: sh.openedAt, openedBy: sh.openedBy || '', closedAt, closedBy: 'Автоматически в 00:00', staff: sh.staff || [], startCash: start, shiftCash: R.expected, expenses: [], collect: 0, counted: null, expected: endCash, diff: 0, endCash, total: R.total, auto: true });
@@ -6470,7 +6549,8 @@
       const shift = storeShift();
       if (!shift) { initSalesTab(); return notify('Смену уже закрыли'); }
       const R = shiftCashReport(shift.openedAt);
-      closeSt = { R, start: shift.startCash != null ? String(shift.startCash) : '', exp: [], collect: '', counted: '' };
+      const st0 = shiftStart(shift);
+      closeSt = { R, start: st0 != null ? String(st0) : '', exp: [], collect: '', counted: '' };
       const inp = 'w-full px-3 py-2 text-sm border border-zinc-300 rounded-xl';
       openGenModal(`${modalHead('Закрытие смены', `с ${escH(shift.openedAt)}${shift.openedBy ? ' • открыл(а) ' + escH(shift.openedBy) : ''}`)}
         <div class="p-4 sm:p-5 space-y-3">
@@ -6480,7 +6560,7 @@
           <div class="rounded-2xl border border-zinc-200 p-4 space-y-3">
             <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Касса на конец дня</div>
             <label class="block text-xs text-zinc-600">Начало дня (наличные утром)
-              <input type="number" inputmode="numeric" value="${escH(closeSt.start)}" ${shift.startCash != null && !isAdmin() ? 'disabled' : ''} oninput="closeSt.start=this.value; closeRecalc()" placeholder="0" class="${inp} mt-1 font-semibold num" /></label>
+              <input type="number" inputmode="numeric" value="${escH(closeSt.start)}" ${st0 != null && !isAdmin() ? 'disabled' : ''} oninput="closeSt.start=this.value; closeRecalc()" placeholder="0" class="${inp} mt-1 font-semibold num" /></label>
             <div>
               <div class="flex items-center justify-between"><span class="text-xs text-zinc-600">Расходы и предоплаты</span><button onclick="closeAddExp()" class="text-xs font-semibold text-blue-700 cursor-pointer">+ Добавить</button></div>
               <div id="close-exp" class="space-y-2 mt-1.5"></div>
@@ -6551,7 +6631,8 @@
       if (!shift) { closeGenModal(); return initSalesTab(); }
       if (!closeSt) { closeShift(); return; }
       const R = shiftCashReport(shift.openedAt), C = (closeSt.R = R, closeCalc());
-      if (!C.startSet && db.cashEnd == null && !confirm('Начало дня не указано — считать 0 ₸?')) return;
+      if ((db.shiftReports || []).some(x => x.openedAt === shift.openedAt)) { delete db.shifts.store; closeSt = null; persist(); closeGenModal(); initSalesTab(); return notify('Эту смену уже закрыли на другом устройстве'); }
+      if (!C.startSet && prevEndCash(db, null) == null && !confirm('Начало дня не указано — считать 0 ₸?')) return;
       const closedAt = nowStr();
       const z = { id: uid('z'), openedAt: shift.openedAt, openedBy: shift.openedBy || '', closedAt, closedBy: sessionUser.name, staff: shift.staff || [],
         startCash: C.start, shiftCash: R.expected, expenses: C.exp, collect: C.collect, counted: C.counted, expected: C.shouldBe, diff: C.diff, endCash: C.end, total: R.total };
