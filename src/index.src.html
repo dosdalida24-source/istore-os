@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@600;700;800&family=Tinos:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   <!--TAILWIND-->
   <style>
     :root {
@@ -6695,6 +6695,7 @@
     // Печать отчёта смены по форме магазина
     // Отчёт смены в форме IMOB: одна разметка для печати (A4 на весь лист) и для Word
     function shiftReportHtml(z, word) {
+      const TNR = word ? "'Times New Roman',serif" : "'Times New Roman',Tinos,Times,serif";
       const R = shiftCashReport(z.openedAt, parseDt(z.closedAt) + 60000);
       const brand = db.storefrontCfg.brandName || '';
       const f = word ? '13pt' : '17px';
@@ -6718,14 +6719,14 @@
       const fs = word ? (dense ? '10.5pt' : '12pt') : (dense ? '13px' : '16px'), pad = word ? (dense ? '2pt 6pt' : '4pt 7pt') : (dense ? '3px 10px' : '6px 12px');
       const gap = word ? (dense ? '9pt' : '14pt') : (dense ? '14px' : '22px');
       const rh = word ? Math.max(13, Math.min(22, Math.floor(540 / rows))) + 'pt' : Math.max(20, Math.min(38, Math.floor(760 / rows))) + 'px';
-      const B = `border:1px solid #000;padding:${pad};font-size:${fs}`, H = B + ';background:#e8e8e8;font-weight:700;text-align:center';
+      const B = `border:1px solid #000;padding:${pad};font-size:${fs};font-family:${TNR}`, H = B + ';background:#e8e8e8;font-weight:700;text-align:center';
       const T = `width:100%;border-collapse:collapse;margin-bottom:${gap}`;
       const td = (st, v) => `<td style="${st};height:${rh}">${v}</td>`;
-      return `<div style="font-family:'Times New Roman',serif;color:#000">
+      return `<div style="font-family:${TNR};color:#000">
         <div style="text-align:center;font-size:${word ? '26pt' : '44px'};font-weight:800;letter-spacing:2px;margin-bottom:${word ? '8pt' : '14px'}">${escH(brand.toUpperCase())}</div>
         <table style="width:100%;border-collapse:collapse;margin-bottom:${word ? '8pt' : '14px'}"><tr>
-          <td style="font-weight:700;font-size:${f};padding:0">Дата: ${escH(date)}</td>
-          <td style="font-weight:700;font-size:${f};padding:0;text-align:right">Начало дня: ${fmt(z.startCash)}</td></tr></table>
+          <td style="font-weight:700;font-size:${f};padding:0;font-family:${TNR}">Дата: ${escH(date)}</td>
+          <td style="font-weight:700;font-size:${f};padding:0;text-align:right;font-family:${TNR}">Начало дня: ${fmt(z.startCash)}</td></tr></table>
         <table style="${T}"><tr><td colspan="2" style="${H}">На смене</td></tr>
           <tr><td style="${H};width:60%">ФИО</td><td style="${H}">Время</td></tr>
           ${staff.map(x => `<tr>${td(B, escH(x.name))}${td(B + ';text-align:center', escH(x.time || ''))}</tr>`).join('')}</table>
