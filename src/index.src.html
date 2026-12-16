@@ -3512,14 +3512,16 @@
       [/серебр|silver|натурал|natural|титан|titanium|(?<![а-яёa-z0-9])сер(ый|ого|ом|ые)(?![а-яёa-z0-9])/, ['silver', 'natural', 'titanium']],
       [/желт|yellow/, ['yellow']]
     ];
-    const cn = t => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/айфон\w*/g, 'iphone').replace(/промакс/g, 'pro max').replace(/(?<![а-яёa-z0-9])про(?![а-яёa-z0-9])/g, 'pro').replace(/(?<![а-яёa-z0-9])макс(?![а-яёa-z0-9])/g, 'max').replace(/(?<![а-яёa-z0-9])плюс(?![а-яёa-z0-9])/g, 'plus').replace(/(?<![а-яёa-z0-9])(эйр|аир)(?![а-яёa-z0-9])/g, 'air').replace(/(?<![а-яёa-z0-9])мини(?![а-яёa-z0-9])/g, 'mini');
+    const cn = t => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/айфон[а-яёәіңғүұқөһa-z]*/g, 'iphone').replace(/промакс/g, 'pro max').replace(/(?<![а-яёa-z0-9])про(?![а-яёa-z0-9])/g, 'pro').replace(/(?<![а-яёa-z0-9])макс(?![а-яёa-z0-9])/g, 'max').replace(/(?<![а-яёa-z0-9])плюс(?![а-яёa-z0-9])/g, 'plus').replace(/(?<![а-яёa-z0-9])(эйр|аир)(?![а-яёa-z0-9])/g, 'air').replace(/(?<![а-яёa-z0-9])мини(?![а-яёa-z0-9])/g, 'mini')
+      .replace(/одиннадцат[а-яёәіңғүұқөһa-z]*/g, '11').replace(/двенадцат[а-яёәіңғүұқөһa-z]*/g, '12').replace(/тринадцат[а-яёәіңғүұқөһa-z]*/g, '13').replace(/четырнадцат[а-яёәіңғүұқөһa-z]*/g, '14').replace(/пятнадцат[а-яёәіңғүұқөһa-z]*/g, '15').replace(/шестнадцат[а-яёәіңғүұқөһa-z]*/g, '16').replace(/семнадцат[а-яёәіңғүұқөһa-z]*/g, '17').replace(/восемнадцат[а-яёәіңғүұқөһa-z]*/g, '18')
+      .replace(/(?<![\d])(1[6-9])\s*[еe](?![а-яёa-z])/g, '$1e').replace(/iphone(\d)/g, 'iphone $1').replace(/(\d{2})\s*(pm|пм)(?![а-яёa-z])/g, '$1 pro max').replace(/(\d{2})(pro|plus|max|mini|air)/g, '$1 $2');
 
     function cParse(raw) {
       const t = cn(raw);
       const f = {};
       const g = /(?<![\d.,])(1[1-9])(?![\d.,%])(?!\s*(?:мес|шт|тыс|тг|тенге|т(?![а-яё])|к(?![а-яё])|%))/.exec(t);
       if (g) f.gen = g[1];
-      if (/pro\s*max/.test(t)) f.tier = 'pro max'; else if (/\bpro\b/.test(t)) f.tier = 'pro'; else if (/\bplus\b/.test(t)) f.tier = 'plus'; else if (/\bair\b/.test(t)) f.tier = 'air'; else if (/\bmini\b/.test(t)) f.tier = 'mini'; else if (/обычн|базов|простой/.test(t)) f.tier = 'base';
+      if (/(?<!\d)1[6-9]e(?![a-z])/.test(t)) f.tier = 'e'; else if (/pro\s*max/.test(t)) f.tier = 'pro max'; else if (/\bpro\b/.test(t)) f.tier = 'pro'; else if (/\bplus\b/.test(t)) f.tier = 'plus'; else if (/\bair\b/.test(t)) f.tier = 'air'; else if (/\bmini\b/.test(t)) f.tier = 'mini'; else if (/обычн|базов|простой/.test(t)) f.tier = 'base';
       const st = /\b(64|128|256|512)\s*(gb|гб|г\b)?|\b([12])\s*(tb|тб|терабайт)/.exec(t);
       if (st) f.storage = st[1] ? st[1] + 'gb' : st[3] + 'tb';
       for (const [re, words] of C_COLORS) if (re.test(t)) { f.colors = words; f.colorWord = (re.exec(t) || [''])[0]; break; }
@@ -3528,16 +3530,19 @@
       else if (/физическ|nano|две\s*сим|сим[\s-]*карт|sim\s*\+|с\s*сим/.test(t)) f.sim = 'sim';
       const num = s => { let v = Number(String(s).replace(/[\s.,]/g, '')); return v; };
       const k = (v, unit) => (unit && /к|тыс|т/.test(unit)) || v < 5000 ? v * 1000 : v;
-      const range = /от\s*([\d\s.,]+)\s*(к|тыс\w*|т)?\s*до\s*([\d\s.,]+)\s*(к|тыс\w*|т|млн)?/.exec(t);
-      const upto = /(?:до|не дороже|дешевле|меньше|максимум|бюджет)\s*([\d\s.,]+)\s*(к|тыс\w*|т\b|млн)?/.exec(t);
+      const range = /от\s*([\d\s.,]+)\s*(к|тыс[а-яёәіңғүұқөһa-z]*|т)?\s*до\s*([\d\s.,]+)\s*(к|тыс[а-яёәіңғүұқөһa-z]*|т|млн)?/.exec(t);
+      const upto = /(?:до|не дороже|дешевле|меньше|максимум|бюджет)\s*([\d\s.,]+)\s*(к|тыс[а-яёәіңғүұқөһa-z]*|т\b|млн)?/.exec(t);
       if (range) { f.min = k(num(range[1]), range[2] || range[4]); f.max = k(num(range[3]), range[4]); }
       else if (upto) { const v = num(upto[1]); f.max = upto[2] === 'млн' ? v * 1e6 : k(v, upto[2]); }
       if (f.max && /в месяц|ежемесяч|платеж/.test(t)) { f.monthly = f.max; delete f.max; }
-      const pm = /([\d][\d\s.,]{2,})\s*(к|тыс\w*|т(?![а-яё]))?\s*(?:₸|тг|тенге)?\s*(?:в|\/)\s*мес/.exec(t);
+      const pm = /([\d][\d\s.,]{2,})\s*(к|тыс[а-яёәіңғүұқөһa-z]*|т(?![а-яё]))?\s*(?:₸|тг|тенге)?\s*(?:в|\/)\s*мес/.exec(t);
       if (pm && !f.monthly) { f.monthly = k(num(pm[1]), pm[2]); if (f.max === f.monthly) delete f.max; }
       const mo = /(\d{1,2})\s*(мес|месяц)/.exec(t); if (mo) f.months = +mo[1];
-      const bat = /(акб|батаре\w*|аккум\w*|емкост\w*|здоровье)[^\d]{0,12}(\d{2,3})|(\d{2,3})\s*%/.exec(t); if (bat) f.battery = +(bat[2] || bat[3]);
-      if (/чехол|чехл|стекл|пленк|заряд|адаптер|кабел|провод|наушник|airpods|аирподс|эйрподс|блок пит|magsafe|магсейф|аксессуар|power\s*bank|павербанк|watch|часы/.test(t)) f.acc = true;
+      const naM = /(?:на|за)\s*(3|6|12|18|24|36)(?![\d])(?!\s*(?:pro|plus|max|mini|air|e\b|gb|гб|тыс|к(?![а-яё])))/.exec(t);
+      if (naM && !f.months && /рассроч|кредит|частями|в месяц|ежемесяч|каспи|kaspi|halyk|халык|home credit|хоум/.test(t)) { f.months = +naM[1]; if (f.gen === naM[1]) { delete f.gen; delete f.tier; } }
+      if (!f.max && !f.monthly) { const za = /(?:за|около|примерно|в районе|в пределах|бюджет[а-яёәіңғүұқөһa-z]*)\s*([\d\s.,]+)\s*(к(?![а-яё])|тыс[а-яёәіңғүұқөһa-z]*|т(?![а-яё])|млн)?/.exec(t); if (za) { const v = num(za[1]); const val = za[2] === 'млн' ? v * 1e6 : k(v, za[2]); if (val >= 30000) f.max = Math.round(val * (/около|примерно|в районе/.test(za[0]) ? 1.1 : 1)); } }
+      const bat = /(акб|батаре[а-яёәіңғүұқөһa-z]*|аккум[а-яёәіңғүұқөһa-z]*|емкост[а-яёәіңғүұқөһa-z]*|здоровье)[^\d]{0,12}(\d{2,3})|(\d{2,3})\s*%/.exec(t); if (bat) f.battery = +(bat[2] || bat[3]);
+      if (/чехол|чехл|стекл|пленк|заряд|адаптер|кабел|провод|наушник|airpods|аирподс|эйрподс|блок пит|magsafe|магсейф|аксессуар|power\s*bank|павербанк|повербанк|внешн[а-яёәіңғүұқөһa-z]* (акб|аккум)/.test(t)) f.acc = true;
       return f;
     }
     const hasModelFilter = f => !!(f.gen || f.tier || f.storage || f.colors || f.cond || f.sim);
@@ -3553,7 +3558,10 @@
         if (f.tier === 'plus' && !/plus/.test(tt)) return false;
         if (f.tier === 'air' && !/\bair\b/.test(tt)) return false;
         if (f.tier === 'mini' && !/mini/.test(tt)) return false;
-        if (f.tier === 'base' && /pro|plus|air|mini/.test(tt)) return false;
+        const isE = /(?<!\d)1[6-9]e(?![a-z])/.test(tt);
+        if (f.tier === 'e' && !isE) return false;
+        if (f.tier === 'base' && (/pro|plus|air|mini/.test(tt) || isE)) return false;
+        if (f.gen && !f.tier && !f.anyTier && isE) return false;
         if (f.storage && !tt.replace(/\s/g, '').includes(f.storage)) return false;
         if (f.colors && !f.colors.some(c => tt.includes(c) || cn(x.color).includes(c))) return false;
         if (f.cond && x.cond !== f.cond) return false;
@@ -3582,6 +3590,7 @@
     function cSearch(f) {
       let g = cGroup(cUnits(f));
       if (g.length) return { groups: g, relaxed: '' };
+      if (f.gen && !f.tier) { g = cGroup(cUnits({ ...f, anyTier: true })); if (g.length) return { groups: g, relaxed: 'другой модификации' }; }
       const steps = [['colors', 'другого цвета'], ['sim', 'с другим типом SIM'], ['storage', 'с другой памятью'], ['cond', 'в другом состоянии'], ['tier', 'другой модификации']];
       for (const [k, label] of steps) {
         if (!f[k]) continue;
@@ -3665,8 +3674,11 @@
       const cfg = db.storefrontCfg;
       const has = re => re.test(t);
       let f = cParse(raw);
-      const followUp = !f.gen && !f.acc && cctx.f && (/^(а|и|ещё|еще|тогда|а если|а есть)(?![а-яёa-z0-9])/.test(t) || (hasModelFilter(f) && t.split(/\s+/).length <= 5) || (!f.monthly && has(/рассроч|в месяц|кредит|сколько стоит|цена/)));
+      const f0 = f;
+      const followUp = !f.gen && !f.acc && cctx.f && !(f.tier === 'air' && !cctx.f.gen) && (/^(а|и|ещё|еще|тогда|а если|а есть)(?![а-яёa-z0-9])/.test(t) || (hasModelFilter(f) && t.split(/\s+/).length <= 5) || (!f.monthly && has(/рассроч|в месяц|кредит|сколько стоит|цена/)) || (f.months && t.split(/\s+/).length <= 5));
       if (followUp) f = { ...cctx.f, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) };
+      const colorQ = has(/цвет|расцвет/) && !f0.colors;
+      if (colorQ && !f0.gen && cctx.f && hasModelFilter(cctx.f)) { f = { ...cctx.f }; delete f.colors; delete f.colorWord; }
       const chips = [];
       let html = '';
 
@@ -3676,20 +3688,63 @@
         if (keys.some(k => t.includes(k))) return { html: P(item.a), chips: ['Что в наличии?', 'Рассрочка', 'Адрес и график'] };
       }
 
-      if (/^(привет|здравств|салем|сәлем|добрый|доброе|хай|hello|hi)(?![а-яёa-z0-9])/.test(t) && t.length < 30) {
+      if (/^(привет|здравств[а-яёәіңғүұқөһa-z]*|салем[а-яёәіңғүұқөһa-z]*|сәлем[а-яёәіңғүұқөһa-z]*|салам[а-яёәіңғүұқөһa-z]*|ассалам[а-яёәіңғүұқөһa-z]*|добрый|доброе|доброго|хай|hello|hi|qayyrly|қайырлы)(?![а-яёa-z0-9])/.test(t) && t.length < 30) {
         return { html: P(`Здравствуйте! Я консультант ${cfg.brandName || 'магазина'}. Подскажу наличие и цены, посчитаю рассрочку, оценю ваш телефон в trade-in и помогу выбрать модель.`), chips: ['Что в наличии?', 'Самый дешёвый iPhone', 'Рассрочка', 'Оценить мой телефон'] };
       }
+      if (/^(ок|окей|ok|okay|хорошо|понятно|ясно|ладно|понял|поняла|супер|отлично|класс|норм)[!.)\s]*$/.test(t)) return { html: P('Хорошо! Если появятся вопросы — пишите.'), chips: ['Что в наличии?', 'Рассрочка', 'Адрес и график'] };
+      if (/^(пока|до свидания|всего доброго|до встречи|сау бол|сау болыңыз)/.test(t)) return { html: P('Всего доброго! Будем рады видеть вас в магазине.'), chips: ['Адрес и график'] };
+      if (/^(да|нет|не|ага|угу)[!.)\s]*$/.test(t)) return { html: P('Уточните, пожалуйста, что подсказать: модель, цену, рассрочку или trade-in?'), chips: ['Что в наличии?', 'Рассрочка', 'Оценить мой телефон'] };
+      if (has(/почему (так )?дорог|дорого у вас|у вас дорого|дороговато|цены завыш/)) return { html: P('У нас только оригинальные iPhone с гарантией магазина и IMEI в чеке. Сэкономить можно: сдать старый iPhone в trade-in, взять в рассрочку или выбрать проверенный Б/У с гарантией 3 месяца.'), chips: ['Оценить мой телефон', 'Рассрочка', 'iPhone Б/У'] };
+      if (has(/активац|активир|настро[а-яёәіңғүұқөһa-z]* (телефон|айфон|iphone)|apple id|эпл айди/)) return { html: P('При покупке поможем включить и настроить iPhone, создать Apple ID и перенести данные со старого телефона.'), chips: ['Что в наличии?', 'Адрес и график'] };
+      if (/^(ты кто|кто ты|вы кто|кто вы|ты бот|это бот|ты робот|ты человек|с кем я)/.test(t)) return { html: P(`Я онлайн-консультант ${cfg.brandName || 'магазина'}: отвечаю по наличию, ценам, рассрочке и trade-in по актуальным данным магазина. Если нужен живой продавец — напишите нам в WhatsApp${cfg.phone ? ' ' + cfg.phone : ''}.`), chips: ['Что в наличии?', 'Рассрочка', 'Адрес и график'] };
       if (/спасибо|рахмет|благодар/.test(t)) return { html: P('Пожалуйста! Если появятся вопросы — пишите. Будем рады видеть вас в магазине.'), chips: ['Адрес и график', 'Что в наличии?'] };
-      if (/(закуп|себестоим|маржа|наценк\w* магаз|комисси\w* банк|прибыл)/.test(t)) return { html: P('Внутренние условия магазина не раскрываются. Могу подсказать цену любой модели и посчитать рассрочку.'), chips: ['Что в наличии?', 'Рассрочка'] };
+      if (/(закуп|себестоим|маржа|наценк[а-яёәіңғүұқөһa-z]* магаз|комисси[а-яёәіңғүұқөһa-z]* банк|прибыл)/.test(t)) return { html: P('Внутренние условия магазина не раскрываются. Могу подсказать цену любой модели и посчитать рассрочку.'), chips: ['Что в наличии?', 'Рассрочка'] };
+
+      // ДРУГИЕ БРЕНДЫ И ТОВАРЫ, РЕМОНТ, СПРАВКА ВНЕ ПРОДАЖ
+      const waBtn = (text, label) => { const u = cWa(text); return u ? `<a href="${u}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">${label}</a>` : ''; };
+      const BRANDS = [[/samsung|самсунг|galaxy|галакси/, 'Samsung'], [/xiaomi|сяоми|ксиаоми|redmi|редми|poco|поко/, 'Xiaomi'], [/honor|хонор/, 'Honor'], [/huawei|хуавей/, 'Huawei'], [/realme|реалми/, 'Realme'], [/oppo|оппо/, 'Oppo'], [/vivo|виво/, 'Vivo'], [/pixel|пиксель/, 'Google Pixel'], [/tecno|техно|infinix|инфиникс/, 'Tecno / Infinix'], [/android|андроид/, 'Android']];
+      const brand = BRANDS.find(([re]) => re.test(t));
+      if (brand && !has(/перен|перекин|скопир/)) {
+        const bre = brand[0];
+        if (has(/trade|трейд|выкуп|сдать|обмен|сколько дадите|примете|принимаете|оцен/)) return { html: P(`В trade-in и выкуп принимаем только iPhone. ${brand[1]} не принимаем.`), chips: ['Оценить мой телефон', 'Что в наличии?'] };
+        const g = cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && bre.test(cn(x.title))));
+        if (g.length) { cctx.lastGroups = g; return { html: P(`${brand[1]} в наличии:`) + cList(g, 4), chips: ['Что в наличии?'] }; }
+        return { html: P(`${brand[1]} сейчас нет в наличии. Мы специализируемся на Apple: iPhone новые и Б/У с гарантией, аксессуары. Под заказ — напишите в WhatsApp.`) + waBtn(`Здравствуйте! Интересует ${brand[1]}. Можно под заказ?`, 'Спросить в WhatsApp'), chips: ['Что в наличии?', 'Самый дешёвый iPhone'] };
+      }
+      const OTHER = [[/ipad|айпад|планшет/, 'iPad', /ipad|pad/], [/macbook|макбук|ноутбук|imac|аймак|(?<![а-яёa-z])mac(?![а-яёa-z])/, 'Mac', /macbook|imac|mac /], [/apple\s*watch|эпл\s*вотч|(?<![а-яёa-z])вотч|watch|(?<![а-яёa-z])часы|смарт.?час/, 'Apple Watch', /watch|часы/], [/airtag|эйртег|аиртег/, 'AirTag', /airtag/], [/pencil|пенсил|стилус/, 'Apple Pencil', /pencil/], [/playstation|ps5|пс5|xbox|приставк|колонк|jbl|dyson|дайсон/, '', null]];
+      const oth = has(/часы работ|во сколько|до скольки/) ? null : OTHER.find(([re]) => re.test(t));
+      if (oth) {
+        if (!oth[2]) return { html: P('Такого у нас нет. Мы специализируемся на Apple: iPhone, аксессуары. Спросите в WhatsApp — подскажем, можно ли привезти под заказ.') + waBtn(`Здравствуйте! Ищу: ${raw}`, 'Спросить в WhatsApp'), chips: ['Что в наличии?'] };
+        const g = cGroup(db.stock.filter(x => x.qty > 0 && !x.defect && x.cat !== 'iphone' && oth[2].test(cn(x.title))));
+        if (g.length) { cctx.lastGroups = g; return { html: P(`${oth[1]} в наличии:`) + cList(g, 4), chips: ['Что в наличии?', 'Аксессуары'] }; }
+        return { html: P(`${oth[1]} сейчас нет в наличии. Можем привезти под заказ — напишите в WhatsApp, сообщим цену и срок.`) + waBtn(`Здравствуйте! Интересует ${oth[1]}. Можно под заказ?`, 'Заказать в WhatsApp'), chips: ['Что в наличии?', 'Аксессуары'] };
+      }
+      if (has(/ремонт|замен[а-яёәіңғүұқөһa-z]* (экран|дисплей|стекл|батаре|аккум|акб|корпус)|разбил|сломал|не включ|не заряж|чинит|починит/)) return { html: P(`Ремонт по телефону${cfg.phone ? ' ' + cfg.phone : ''} — подскажем, что можно сделать. Если телефон повреждён, его можно сдать в trade-in: оценим после осмотра и зачтём в покупку нового.`) + waBtn('Здравствуйте! Вопрос по ремонту телефона.', 'Написать в WhatsApp'), chips: ['Оценить мой телефон', 'Что в наличии?'] };
+      if (has(/imei|имей|серийн/) && !has(/провер[а-яёәіңғүұқөһa-z]* (на|по) сайт/) ) return { html: P('IMEI можно узнать: набрать *#06#, или Настройки → Основные → Об этом устройстве. У нас IMEI каждого телефона указан в чеке и гарантийном талоне, его можно проверить на checkcoverage.apple.com.'), chips: ['Это оригинал?', 'Гарантия'] };
+      if (has(/вернуть|возврат|не подошел|не подошёл|передумал/)) return { html: P(`Возврат и обмен — по закону о защите прав потребителей РК: товар без следов использования, в полной комплектации, с чеком. Подробности по телефону${cfg.phone ? ' ' + cfg.phone : ''}.`), chips: ['Гарантия', 'Адрес и график'] };
+      if (has(/какую память|сколько памяти|сколько гб|хватит ли|какой объем|какой объём|128 или 256|256 или 512|128 или 512/)) return { html: P('Как выбрать память:\n• 128 ГБ — звонки, мессенджеры, немного фото\n• 256 ГБ — оптимально для большинства: фото, видео, приложения\n• 512 ГБ и 1 ТБ — много видео в 4K, работа с контентом\nЕсли сомневаетесь — берите 256 ГБ.'), chips: ['Что в наличии?', 'iPhone 256GB'] };
+      if (has(/инстаграм|instagram|инста(?![а-яё])|контакт|номер телефон|ваш номер|позвонить|связаться|ватсап|whatsapp|вотсап/) && !has(/перен|перекин|скопир/)) return { html: P(`${cfg.phone ? 'Телефон / WhatsApp: ' + cfg.phone : 'Напишите нам в WhatsApp'}${cfg.address ? '\n' + cfg.address : ''}`) + waBtn('Здравствуйте!', 'Написать в WhatsApp'), chips: ['Что в наличии?', 'Адрес и график'] };
+      // сравнение модификаций без поколения: «чем pro отличается от pro max»
+      if (has(/сравн|разниц|отлич|лучше|или|vs/) && !/(?<![\d.,])1[1-9]/.test(t)) {
+        const tiers = ['pro max', 'pro', 'plus', 'air', 'mini', 'base'].filter(x => x === 'pro' ? /(?<![a-z])pro(?!\s*max)/.test(t) : x === 'base' ? /обычн|базов/.test(t) : t.includes(x));
+        if (tiers.length >= 2) {
+          const TN = { 'pro max': 'Pro Max', pro: 'Pro', plus: 'Plus', air: 'Air', mini: 'mini', base: 'Базовая' };
+          return { html: P(tiers.slice(0, 2).map(x => `${TN[x]}: ${cModelInfo(0, x)}.`).join('\n\n')), chips: ['Что в наличии?', 'Сравнить 16 Pro и 17 Pro'] };
+        }
+      }
 
       // TRADE-IN
-      const models = [...cn(raw).matchAll(/(?<![\d.,])(1[1-9])(?![\d.,%])\s*(pro\s*max|pro|plus|air|mini)?/g)].map(m => ({ gen: m[1], tier: (m[2] || '').replace(/\s+/, ' ') || 'base' }));
-      const isCompare = models.length >= 2 && has(/или|vs|сравн|разниц|отлич|лучше|чем/);
+      const models = [...cn(raw).matchAll(/(?<![\d.,])(1[1-9])(e(?![a-z]))?(?![\d.,%])\s*(pro\s*max|pro|plus|air|mini)?/g)].map(m => ({ gen: m[1], tier: m[2] ? 'e' : (m[3] || '').replace(/\s+/, ' ') || 'base' }));
+      if (/\bair\b/.test(t) && !models.some(m => m.tier === 'air')) models.push({ gen: '', tier: 'air' });
+      const tradeWords = /trade|трейд|трэйд|выкуп|сдать|обмен|сколько дадите|сколько дашь|примете|принимаете|оцен|продать|продам|продаю(?!т)|скупк|скупа|поменять/;
+      const isCompare = models.length >= 2 && !has(tradeWords) && has(/или|vs|сравн|разниц|отлич|лучше|чем|сколько|цен|стоит|стоят|налич|есть/);
       const directStock = followUp && hasModelFilter(f) && !has(/рассроч|кредит|в месяц|оцен|trade|трейд/);
       const tiPending = !isCompare && cctx.f && cctx.f._ti && f.gen && !has(/есть|налич|купить|продает|продаёт/);
       if (tiPending) delete cctx.f._ti;
-      if (!isCompare && !directStock && (tiPending || has(/trade|трейд|трэйд|выкуп|сдать|обмен|сколько дадите|сколько дашь|примете|принимаете|оцен/))) {
+      if (!isCompare && !directStock && (tiPending || has(tradeWords))) {
         const rows = cTiRows();
+        const swap = models.length >= 2 && has(/(?<![а-яё])на(?![а-яё])|поменять|обменять/);
+        if (swap) { f = { ...f, gen: models[0].gen, tier: models[0].tier }; const st0 = /(?<![\d])(1[1-9])\s*(?:pro\s*max|pro|plus|mini|e)?\s*(64|128|256|512|1\s*tb|1\s*тб)/.exec(t); if (st0) f.storage = st0[2].replace(/\s/g, '').replace('тб', 'tb').replace(/^(\d{2,3})$/, '$1gb'); else delete f.storage; }
         if (!rows || cfg.tiPublic === false) return { html: P('Принимаем iPhone в trade-in и засчитываем в покупку нового. Точную цену назовём после осмотра в магазине — возьмите телефон с собой.'), chips: ['Адрес и график', 'Что в наличии?'] };
         if (!f.gen) { cctx.f = { ...f, _ti: true }; return { html: P('Назовите модель, память и ёмкость аккумулятора — например: «13 Pro 256, батарея 85%». Оценю по нашей таблице.'), chips: ['13 Pro 256 акб 85', '14 128 акб 90', '15 Pro 256 акб 88'] }; }
         const name = r => cn(r.model);
@@ -3697,7 +3752,10 @@
         if (f.tier === 'pro max') cand = cand.filter(r => /pro\s*max/.test(name(r)));
         else if (f.tier === 'pro') cand = cand.filter(r => /\bpro\b/.test(name(r)) && !/max/.test(name(r)));
         else if (f.tier === 'plus') cand = cand.filter(r => /plus/.test(name(r)));
-        else if (!f.tier || f.tier === 'base') cand = cand.filter(r => !/pro|plus|air|mini/.test(name(r)));
+        else if (f.tier === 'mini') cand = cand.filter(r => /mini/.test(name(r)));
+        else if (f.tier === 'air') cand = cand.filter(r => /\bair\b/.test(name(r)));
+        else if (f.tier === 'e') cand = cand.filter(r => /\d{2}e\b/.test(name(r)));
+        else if (!f.tier || f.tier === 'base') cand = cand.filter(r => !/pro|plus|air|mini/.test(name(r)) && !/\d{2}e\b/.test(name(r)));
         if (f.storage) cand = cand.filter(r => name(r).replace(/\s/g, '').includes(f.storage));
         if (f.sim) { const s = cand.filter(r => r.sim === (f.sim === 'esim' ? 'esim' : 'sim')); if (s.length) cand = s; }
         if (!cand.length) return { html: P('Эту модель по таблице не оцениваем онлайн — приходите, посмотрим телефон и назовём цену.'), chips: ['Адрес и график'] };
@@ -3705,18 +3763,34 @@
         const fmtc = c => !c ? null : c.no ? 'не принимаем' : (c.min === c.max ? fmt(c.min) : `${fmt(c.min)} – ${fmt(c.max)}`);
         const lines = cand.slice(0, 6).map(r => {
           if (band === -1) return `${r.model}: при АКБ ниже 70% — цена по договорённости`;
-          if (band != null) { const v = fmtc(r.prices[band]); return `${r.model}${r.sim !== 'any' ? ' (' + (r.sim === 'esim' ? 'eSIM' : 'SIM') + ')' : ''}: ${v || 'цена по договорённости'}`; }
+          if (band != null) {
+            const sim = r.sim !== 'any' ? ' (' + (r.sim === 'esim' ? 'eSIM' : 'SIM') + ')' : '';
+            const c = r.prices[band];
+            if (c) return `${r.model}${sim}: ${fmtc(c)}`;
+            for (let i = band - 1; i >= 0; i--) { const lo = r.prices[i]; if (lo && !lo.no) return `${r.model}${sim}: от ${fmt(lo.min)}`; }
+            return `${r.model}${sim}: цена после осмотра`;
+          }
           const vals = r.prices.slice(0, 6).filter(c => c && !c.no);
           if (!vals.length) return `${r.model}: цена по договорённости`;
           return `${r.model}: от ${fmt(Math.min(...vals.map(c => c.min)))} до ${fmt(Math.max(...vals.map(c => c.max)))} (зависит от АКБ)`;
         });
         cctx.f = f;
-        html = P(`Примерная оценка trade-in${band != null && band >= 0 ? ` при АКБ ${f.battery}% (диапазон ${TI_COLS[band]})` : ''}:\n` + lines.map(l => '• ' + l).join('\n') + '\n\nСумму можно сразу зачесть в покупку нового телефона. Окончательная цена — после осмотра: корпус, экран, Face ID, iCloud.');
+        let extra = '';
+        const target = swap ? models[1] : null;
+        if (target && band != null && band >= 0) {
+          const g = cGroup(cUnits({ gen: target.gen || undefined, tier: target.tier, onlyPhones: true, cond: 'new' }));
+          const best = cand.map(r => r.prices[band]).filter(c => c && !c.no).map(c => c.max);
+          if (g.length && best.length) extra = `\n\niPhone ${target.gen}${target.tier !== 'base' ? ' ' + target.tier.replace(/\b\w/g, c => c.toUpperCase()) : ''} в наличии от ${fmt(g[0].min)} — доплата примерно от ${fmt(Math.max(0, g[0].min - Math.max(...best)))}.`;
+        } else if (target) {
+          const g = cGroup(cUnits({ gen: target.gen || undefined, tier: target.tier, onlyPhones: true, cond: 'new' }));
+          if (g.length) extra = `\n\nНовый iPhone ${target.gen}${target.tier !== 'base' ? ' ' + target.tier : ''} в наличии от ${fmt(g[0].min)}. Напишите ёмкость АКБ — посчитаю доплату.`;
+        }
+        html = P(`Примерная оценка trade-in${band != null && band >= 0 ? ` при АКБ ${f.battery}% (диапазон ${TI_COLS[band]})` : ''}:\n` + lines.map(l => '• ' + l).join('\n') + '\n\nСумму можно сразу зачесть в покупку нового телефона. Окончательная цена — после осмотра: корпус, экран, Face ID, iCloud.' + extra);
         return { html, chips: band == null ? [`${f.gen}${f.tier && f.tier !== 'base' ? ' ' + f.tier : ''} акб 85%`, 'Что в наличии?'] : ['Что в наличии?', 'Адрес и график'] };
       }
 
       // РАССРОЧКА
-      if (!isCompare && (has(/рассроч|кредит|в месяц|ежемесяч|частями|долями|kaspi red|каспи ред|платеж/) || f.monthly)) {
+      if (!isCompare && (has(/рассроч|кредит|в месяц|ежемесяч|частями|долями|kaspi red|каспи ред|платеж|переплат/) || f.monthly || (f0.months && !has(/гарант/) && (hasModelFilter(f) || (cctx.lastGroups || []).length)))) {
         const banks = cBanks();
         if (f.monthly) {
           const phones = cGroup(cUnits({ ...f, onlyPhones: true, monthly: undefined })).filter(g => g.cat === 'iphone');
@@ -3729,7 +3803,8 @@
         else if (cctx.lastGroups && cctx.lastGroups.length) target = cctx.lastGroups[0];
         if (!target) {
           const list = banks.filter(b => monthsOf(b.label)).map(b => `• ${b.label} — +${b.markup}% к цене`).join('\n');
-          return { html: P(`Оформляем рассрочку в магазине:\n${list || '• Kaspi, Halyk, Home Credit'}\n\nНапишите модель — посчитаю платёж в месяц. Например: «17 Pro 256 в рассрочку на 24 месяца».`), chips: ['17 Pro в рассрочку', '16 на 12 месяцев', 'Платёж до 30 000 в месяц'] };
+          const noTerm = f.months && !banks.some(b => monthsOf(b.label) === f.months) ? `На ${f.months} мес. рассрочки нет.\n\n` : '';
+          return { html: P(`${noTerm}${has(/переплат|без процент|0%/) ? 'Без переплаты — только при оплате сразу. В рассрочку банк добавляет наценку, она зависит от срока.\n\n' : ''}Оформляем рассрочку в магазине:\n${list || '• Kaspi, Halyk, Home Credit'}\n\nНапишите модель — посчитаю платёж в месяц. Например: «17 Pro 256 в рассрочку на 24 месяца».`), chips: ['17 Pro в рассрочку', '16 на 12 месяцев', 'Платёж до 30 000 в месяц'] };
         }
         const tv = Object.values(target.vars || {}).filter(v => v.sim);
         if (tv.length > 1 && !f.sim) {
@@ -3751,24 +3826,26 @@
       // СРАВНЕНИЕ
       if (isCompare) {
         const [a, b] = models;
-        const nm = x => `iPhone ${x.gen}${x.tier !== 'base' ? ' ' + x.tier.replace('pro max', 'Pro Max').replace('pro', 'Pro').replace('plus', 'Plus').replace('air', 'Air').replace('mini', 'mini') : ''}`;
-        const price = x => { const g = cGroup(cUnits({ gen: x.gen, tier: x.tier, onlyPhones: true })); return g.length ? 'в наличии от ' + fmt(g[0].min) : 'сейчас нет в наличии'; };
-        html = P(`${nm(a)}: ${cModelInfo(a.gen, a.tier)}.\n${price(a)}.\n\n${nm(b)}: ${cModelInfo(b.gen, b.tier)}.\n${price(b)}.\n\n${+a.gen !== +b.gen ? `${nm(+a.gen > +b.gen ? a : b)} — новее: быстрее процессор, лучше камера и дольше поддержка обновлений.` : 'Выбор зависит от размера экрана и камеры.'}`);
+        const nm = x => `iPhone ${x.gen ? x.gen : ''}${x.tier === 'e' ? 'e' : x.tier !== 'base' ? (x.gen ? ' ' : '') + x.tier.replace('pro max', 'Pro Max').replace('pro', 'Pro').replace('plus', 'Plus').replace('air', 'Air').replace('mini', 'mini') : ''}`;
+        const price = x => { const g = cGroup(cUnits({ gen: x.gen || undefined, tier: x.tier, onlyPhones: true })); return g.length ? 'в наличии от ' + fmt(g[0].min) : 'сейчас нет в наличии'; };
+        html = P(`${nm(a)}: ${cModelInfo(a.gen, a.tier)}.\n${price(a)}.\n\n${nm(b)}: ${cModelInfo(b.gen, b.tier)}.\n${price(b)}.\n\n${a.gen && b.gen && +a.gen !== +b.gen ? `${nm(+a.gen > +b.gen ? a : b)} — новее: быстрее процессор, лучше камера и дольше поддержка обновлений.` : 'Выбор зависит от размера экрана и камеры.'}`);
         cctx.f = { gen: a.gen, tier: a.tier };
         return { html, chips: [`${nm(a)} в рассрочку`, `${nm(b)} в рассрочку`, 'Что в наличии?'] };
       }
 
       // ПОДБОР
-      if (!directStock && has(/посовет|подбер|подскаж\w* какой|какой (лучше|выбрать|взять)|что лучше|для (фото|камер|игр|мам|пап|ребен|ребён|работ|видео|блог)|камер\w* лучш|батаре\w* (держ|долг)|компактн|маленьк|большой экран|недорог|бюджетн/)) {
+      if (!directStock && !hasModelFilter({ ...f, cond: undefined }) && has(/посовет|подбер|подскаж[а-яёәіңғүұқөһa-z]* какой|какой (лучше|выбрать|взять)|что (лучше|взять|выбрать)|для (фото|камер|игр|мам|пап|ребен|ребён|работ|видео|блог|школ|учеб|бизнес)|камер[а-яёәіңғүұқөһa-z]* лучш|батаре[а-яёәіңғүұқөһa-z]* (держ|долг)|компактн|маленьк|большой экран|недорог|бюджетн|подар|маме|маму|папе|сыну|дочк|ребенку|ребёнку|школьник|студент|подрост|бабушк|дедушк|жене|мужу|девушке|парню/)) {
         let pref = null, why = '';
         if (has(/фото|камер|видео|блог/)) { pref = u => /pro/i.test(u.title); why = 'Для съёмки лучше всего модели Pro и Pro Max — у них телеобъектив и лучшие сенсоры.'; }
         else if (has(/игр/)) { pref = u => /pro/i.test(u.title); why = 'Для игр — самые новые Pro: мощнее процессор и экран 120 Гц.'; }
         else if (has(/батаре|заряд держ|долг/)) { pref = u => /max|plus/i.test(u.title); why = 'Дольше всех держат Pro Max и Plus — у них самые ёмкие аккумуляторы.'; }
         else if (has(/компактн|маленьк/)) { pref = u => !/max|plus/i.test(u.title); why = 'Компактные — базовые модели и Pro (без Max).'; }
         else if (has(/большой экран/)) { pref = u => /max|plus/i.test(u.title); why = 'Самый большой экран — у Pro Max и Plus.'; }
-        else if (has(/мам|пап|ребен|ребён|недорог|бюджет/)) { pref = () => true; why = 'Оптимально по цене — базовые модели прошлых лет и проверенные Б/У с гарантией.'; }
+        else if (has(/мам|пап|ребен|ребён|недорог|бюджет|школ|бабушк|дедушк|сыну|дочк|подрост|студент|учеб/)) { pref = () => true; why = 'Оптимально по цене — базовые модели прошлых лет и проверенные Б/У с гарантией.'; }
+        else if (has(/подар|жене|мужу|девушке|парню/)) { pref = g => g.cond === 'new'; why = 'В подарок лучше новый iPhone в запечатанной коробке — с гарантией 12 месяцев.'; }
         let groups = cGroup(cUnits({ ...f, onlyPhones: true })).filter(g => !pref || pref(g));
-        if (has(/недорог|бюджет|мам|пап|ребен|ребён/)) groups.sort((a, b) => a.min - b.min);
+        if (f.max) groups = groups.filter(g => g.min <= f.max);
+        if (has(/недорог|бюджет|мам|пап|ребен|ребён|школ|бабушк|дедушк|сыну|дочк|подрост|студент|учеб/)) groups.sort((a, b) => a.min - b.min);
         else groups.sort((a, b) => (b.ts || 0) - (a.ts || 0) || b.min - a.min);
         cctx.lastGroups = groups;
         if (!groups.length) return { html: P(why + '\nСейчас подходящих в наличии нет — напишите нам, подскажем по поступлениям.'), chips: ['Что в наличии?'] };
@@ -3779,37 +3856,61 @@
       if (f.acc && !directStock) {
         const t2 = t;
         let groups = cGroup(cUnits({ acc: true }));
-        const words = ['чехол', 'чехл', 'стекл', 'пленк', 'заряд', 'адаптер', 'кабел', 'провод', 'наушник', 'airpods', 'блок', 'magsafe', 'power'].filter(w => t2.includes(w));
-        if (words.length) { const filt = groups.filter(g => words.some(w => cn(g.title).includes(w.replace('чехл', 'чехол')) || cn(g.title).includes(w))); if (filt.length) groups = filt; }
-        if (f.gen) { const m = groups.filter(g => cn(g.title).includes(f.gen)); if (m.length) groups = m; }
+        const KINDS = [[/чехол|чехл|кейс|case/, /чехол|чехл|case|кейс/, 'чехлов'], [/стекл|пленк|защит/, /стекл|пленк|glass|защит/, 'защитных стёкол'], [/наушник|airpods|аирподс|эйрподс|earpods|beats/, /airpods|наушник|earpods|beats/, 'наушников'], [/power\s*bank|павербанк|повербанк|внешн[а-яёәіңғүұқөһa-z]* акб|внешн[а-яёәіңғүұқөһa-z]* аккум/, /power|павербанк|повербанк|внешн/, 'внешних аккумуляторов'], [/кабел|провод|шнур/, /кабел|cable|провод|шнур/, 'кабелей'], [/заряд|адаптер|блок пит|magsafe|магсейф/, /адаптер|заряд|блок пит|charger|кабел/, 'зарядок']];
+        const kinds = KINDS.filter(([re]) => re.test(t2));
+        if (kinds.length) {
+          groups = groups.filter(g => kinds.some(([, tr]) => tr.test(cn(g.title))));
+          if (!groups.length) return { html: P(`${kinds[0][2][0].toUpperCase() + kinds[0][2].slice(1)} сейчас нет в наличии. Напишите в WhatsApp — привезём под заказ.`) + waBtn(`Здравствуйте! Ищу: ${raw}`, 'Заказать в WhatsApp'), chips: ['Аксессуары', 'Что в наличии?'] };
+        }
+        if (f.gen) {
+          groups = groups.filter(g => new RegExp('(?<!\\d)' + f.gen + '(?!\\d)').test(cn(g.title)) || !/(?<!\d)1[1-9](?!\d)/.test(cn(g.title)));
+          if (!groups.length) return { html: P(`${kinds.length ? kinds[0][2][0].toUpperCase() + kinds[0][2].slice(1) : 'Аксессуаров'} для iPhone ${f.gen} сейчас нет в наличии. Напишите в WhatsApp — привезём под заказ.`) + waBtn(`Здравствуйте! Ищу: ${raw}`, 'Заказать в WhatsApp'), chips: ['Аксессуары', 'Что в наличии?'] };
+        }
         if (f.max) groups = groups.filter(g => g.min <= f.max);
         cctx.lastGroups = groups;
         if (!groups.length) return { html: P('Таких аксессуаров сейчас нет в наличии. Напишите, что нужно — привезём под заказ.'), chips: ['Что в наличии?'] };
-        return { html: P('Аксессуары в наличии:') + cList(groups, 5), chips: ['Чехлы', 'Защитное стекло', 'Зарядка'] };
+        return { html: P(kinds.length ? 'Есть в наличии:' : 'Аксессуары в наличии:') + cList(groups, 5), chips: ['Чехлы', 'Защитное стекло', 'Зарядка'] };
       }
 
       // СПРАВКА
       if (!directStock && has(/гарант/)) return { html: P('Гарантия магазина: новые iPhone — 12 месяцев, проверенные Б/У — 3 месяца. Гарантийный талон с IMEI выдаём вместе с чеком. Механические повреждения и попадание воды гарантией не покрываются.'), chips: ['Что в наличии?', 'Б/У с гарантией'] };
-      if (!directStock && has(/адрес|наход|где вы|где магазин|как (добрат|доехать|найти)|график|время работ|во сколько|часы работ|открыт|работаете|ориентир/)) return { html: P(`${cfg.address || 'Адрес уточните по телефону'}.${cfg.phone ? '\nТелефон / WhatsApp: ' + cfg.phone : ''}`) + (cWa('Здравствуйте! Подскажите, как вас найти?') ? `<a href="${cWa('Здравствуйте! Подскажите, как вас найти?')}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Написать в WhatsApp</a>` : ''), chips: ['Что в наличии?', 'Рассрочка'] };
-      if (has(/достав|привез|курьер|отправ\w* в|по казахстан|в другой город/)) return { html: P(cfg.aiExtra && /достав/i.test(cfg.aiExtra) ? cfg.aiExtra : `По доставке подскажем по телефону${cfg.phone ? ' ' + cfg.phone : ''}. Можно забронировать телефон и забрать в магазине.`), chips: ['Забронировать', 'Адрес и график'] };
-      if (!directStock && has(/оплат|способ\w* оплат|каспи|kaspi|наличн|перевод|безнал|картой (можно|оплат|плат)|чем плат/)) return { html: P(`Способы оплаты: наличные, перевод (Kaspi), рассрочка ${cBanks().map(b => b.label.split(' —')[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}. Можно часть наличными, часть в рассрочку. Старый iPhone можно сдать в зачёт.`), chips: ['Рассрочка', 'Оценить мой телефон'] };
+      if (!directStock && has(/адрес|наход|где вы|где магазин|как (добрат|доехать|найти|купить|заказать)|где купить|график|время работ|во сколько|часы работ|открыт|работаете|ориентир/)) return { html: P(`${cfg.address || 'Адрес уточните по телефону'}.${cfg.phone ? '\nТелефон / WhatsApp: ' + cfg.phone : ''}`) + (cWa('Здравствуйте! Подскажите, как вас найти?') ? `<a href="${cWa('Здравствуйте! Подскажите, как вас найти?')}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Написать в WhatsApp</a>` : ''), chips: ['Что в наличии?', 'Рассрочка'] };
+      if (has(/достав|привез|курьер|отправ[а-яёәіңғүұқөһa-z]* в|по казахстан|в другой город/)) return { html: P(cfg.aiExtra && /достав/i.test(cfg.aiExtra) ? cfg.aiExtra : `По доставке подскажем по телефону${cfg.phone ? ' ' + cfg.phone : ''}. Можно забронировать телефон и забрать в магазине.`), chips: ['Забронировать', 'Адрес и график'] };
+      if (!directStock && has(/оплат|способ[а-яёәіңғүұқөһa-z]* оплат|каспи|kaspi|наличн|перевод|безнал|картой (можно|оплат|плат)|чем плат/)) return { html: P(`Способы оплаты: наличные, перевод (Kaspi), рассрочка ${cBanks().map(b => b.label.split(' —')[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}. Можно часть наличными, часть в рассрочку. Старый iPhone можно сдать в зачёт.`), chips: ['Рассрочка', 'Оценить мой телефон'] };
       if (has(/оригин|подделк|копия|реплик|настоящ/)) return { html: P('Продаём только оригинальные iPhone. IMEI каждого телефона указан в чеке и гарантийном талоне — его можно проверить на сайте Apple (checkcoverage.apple.com) прямо при покупке.'), chips: ['Что в наличии?'] };
-      if (has(/провер\w* б|состоян|акб|аккум|емкост|батаре|износ/) && !f.gen) return { html: P('Каждый Б/У проверяем перед продажей: ёмкость аккумулятора (указана в карточке), Face ID, камеры, экран, динамики, iCloud отвязан. Гарантия на Б/У — 3 месяца.'), chips: ['iPhone Б/У', 'Б/У до 300 тысяч'] };
-      if (has(/esim|есим|сим|sim/) && !hasModelFilter({ ...f, sim: undefined }) && has(/что так|разниц|чем отлич|как работ|можно ли|подойдет|подойдёт|оператор/)) return { html: P('SIM — пластиковая карта в лотке, eSIM — цифровая SIM внутри телефона. В Казахстане eSIM поддерживают Beeline, Kcell/Activ, Tele2/Altel — подключается в салоне или приложении оператора.\n«SIM + eSIM» — есть лоток и eSIM; «Dual eSIM» — только eSIM, без лотка.'), chips: ['iPhone с SIM-картой', 'Что в наличии?'] };
-      if (has(/перенес|перенос|данн\w* со стар|контакт|whatsapp перен|ватсап перен/)) return { html: P('Перенести всё со старого iPhone просто: положите телефоны рядом — сработает «Быстрое начало». С Android — приложение «Перенос на iOS». В магазине поможем с настройкой.'), chips: ['Что в наличии?'] };
-      if (has(/комплект|в коробке|что входит|зарядк\w* в комплект/)) return { html: P('В коробке новых iPhone: телефон и кабель USB-C. Блок питания продаётся отдельно — есть в наличии.'), chips: ['Зарядка', 'Аксессуары'] };
+      if (has(/провер[а-яёәіңғүұқөһa-z]* б|состоян|акб|аккум|емкост|батаре|износ/) && !f.gen) return { html: P('Каждый Б/У проверяем перед продажей: ёмкость аккумулятора (указана в карточке), Face ID, камеры, экран, динамики, iCloud отвязан. Гарантия на Б/У — 3 месяца.'), chips: ['iPhone Б/У', 'Б/У до 300 тысяч'] };
+      if (has(/esim|есим|сим|sim/) && !hasModelFilter({ ...f, sim: undefined }) && has(/что (так|за|это)|это что|разниц|чем отлич|как работ|можно ли|подойдет|подойдёт|оператор|работает ли|поддерж/)) return { html: P('SIM — пластиковая карта в лотке, eSIM — цифровая SIM внутри телефона. В Казахстане eSIM поддерживают Beeline, Kcell/Activ, Tele2/Altel — подключается в салоне или приложении оператора.\n«SIM + eSIM» — есть лоток и eSIM; «Dual eSIM» — только eSIM, без лотка.'), chips: ['iPhone с SIM-картой', 'Что в наличии?'] };
+      if (has(/перенес|перенос|перекин|скопир|данн[а-яёәіңғүұқөһa-z]* со стар/)) return { html: P('Перенести всё со старого iPhone просто: положите телефоны рядом — сработает «Быстрое начало». С Android — приложение «Перенос на iOS». В магазине поможем с настройкой.'), chips: ['Что в наличии?'] };
+      if (has(/комплект|в коробке|что входит|зарядк[а-яёәіңғүұқөһa-z]* в комплект/)) return { html: P('В коробке новых iPhone: телефон и кабель USB-C. Блок питания продаётся отдельно — есть в наличии.'), chips: ['Зарядка', 'Аксессуары'] };
       if (has(/скидк|акци|дешевле можно|торг|подешевле/)) return { html: P(`Цены на сайте актуальные. Об акциях и специальных предложениях спросите по телефону${cfg.phone ? ' ' + cfg.phone : ''}. Выгодный вариант — сдать старый iPhone в trade-in.`), chips: ['Оценить мой телефон', 'Самый дешёвый iPhone'] };
       if (has(/заброн|отлож|резерв|бронь/)) { const wa = cWa('Здравствуйте! Хочу забронировать телефон.'); return { html: P('Забронировать можно через WhatsApp — напишите модель, и мы отложим телефон.') + (wa ? `<a href="${wa}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Забронировать в WhatsApp</a>` : ''), chips: ['Что в наличии?'] }; }
 
       // НАЛИЧИЕ / ЦЕНЫ
-      const cheapest = has(/дешев|недорог|минимальн|самый бюджет/), priciest = has(/дорог|топов|лучший|максимальн/);
+      const cheapest = has(/дешев|недорог|минимальн|самый бюджет/), priciest = has(/(самый|самые|самое) дорог|подороже|топов|самый лучший|максимальн/);
       if (hasModelFilter(f) || f.max || f.min || cheapest || priciest || has(/налич|есть|цен|стоит|стоимост|сколько|прайс|ассортимент|каталог|какие|что (у вас|есть)|покаж|модел|iphone/)) {
-        const ff = { ...f, onlyPhones: !f.acc && (hasModelFilter(f) || cheapest || priciest || has(/iphone|телефон|смартфон/)) };
-        const r = cSearch(ff);
+        const ff = { ...f, onlyPhones: !f.acc && (hasModelFilter(f) || cheapest || priciest || colorQ || (f.max || 0) >= 50000 || has(/iphone|телефон|смартфон/)) };
+        let r = cSearch(ff);
+        let overBudget = null;
+        if (r.groups.length && r.relaxed && (f.max || f.min) && hasModelFilter(f)) {
+          const nb = cSearch({ ...ff, max: undefined, min: undefined });
+          if (nb.groups.length && !nb.relaxed) overBudget = nb.groups;
+        }
+        if (!r.groups.length && (f.max || f.min) && hasModelFilter(f)) {
+          const nb = cSearch({ ...ff, max: undefined, min: undefined });
+          if (nb.groups.length) overBudget = nb.groups;
+        }
+        if (overBudget) {
+          const alt = cGroup(cUnits({ onlyPhones: true, max: f.max, min: f.min })).sort((a, b) => b.min - a.min);
+          cctx.f = f; cctx.lastGroups = overBudget;
+          const og = overBudget.slice().sort((a, b) => a.min - b.min)[0];
+          const plan = cInstallment(og.min)[0];
+          return { html: P(`${og.title.replace(/\s+\d+\s*(GB|TB).*$/i, '')} сейчас от ${fmt(og.min)}${f.max ? ' — дороже ' + fmt(f.max) : ''}.${plan ? ` В рассрочку от ${fmt(plan.monthly)}/мес.` : ''}${alt.length ? '\nВ вашем бюджете есть:' : ''}`) + (alt.length ? cList(alt, 3) : ''), chips: [`${og.title.replace(/\s+\d+\s*(GB|TB).*$/i, '')} в рассрочку`, 'Оценить мой телефон', 'Что в наличии?'] };
+        }
         let groups = r.groups;
         if (priciest) groups = groups.slice().sort((a, b) => b.max - a.max);
+        else if (f.max && !cheapest) groups = groups.slice().sort((a, b) => (b.cat === 'iphone') - (a.cat === 'iphone') || b.min - a.min);
         else if (!cheapest && !f.max) groups = groups.slice().sort((a, b) => (b.cat === 'iphone') - (a.cat === 'iphone') || (b.ts || 0) - (a.ts || 0) || a.min - b.min);
-        if (!groups.length) { cctx.f = f; return { html: P('Такого сейчас нет в наличии. Оставьте заявку в WhatsApp — сообщим, когда появится.') + (cWa(`Здравствуйте! Ищу ${raw}. Сообщите, когда появится.`) ? `<a href="${cWa(`Здравствуйте! Ищу ${raw}. Сообщите, когда появится.`)}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Оставить заявку</a>` : ''), chips: ['Что в наличии?', 'Самый дешёвый iPhone'] }; }
+        if (!groups.length) { cctx.f = f; const alt = f.gen ? cGroup(cUnits({ onlyPhones: true })).filter(g => g.cond === (f.cond || g.cond)).filter(g => g.cond === 'new' || f.cond === 'used').sort((a, b) => { const sc = g => (f.tier && f.tier !== 'base' && cn(g.title).includes(f.tier) ? 100 : 0) + (+((/(?<!\d)(1[1-9])/.exec(cn(g.title)) || [0, 0])[1])); return sc(b) - sc(a); }).slice(0, 3) : []; return { html: P('Такого сейчас нет в наличии. Оставьте заявку в WhatsApp — сообщим, когда появится.' + (alt.length ? '\nИз наличия можем предложить:' : '')) + (alt.length ? cList(alt, 3) : '') + (cWa(`Здравствуйте! Ищу ${raw}. Сообщите, когда появится.`) ? `<a href="${cWa(`Здравствуйте! Ищу ${raw}. Сообщите, когда появится.`)}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Оставить заявку</a>` : ''), chips: ['Что в наличии?', 'Самый дешёвый iPhone'] }; }
         cctx.f = f; cctx.lastGroups = groups;
         const total = groups.reduce((a, g) => a + g.qty, 0);
         let head;
@@ -3817,8 +3918,14 @@
         else if (priciest) head = 'Топовые модели в наличии:';
         else if (r.relaxed) head = `Точно такого нет, но есть ${r.relaxed}:`;
         else if (hasModelFilter(f)) head = sfShowQty() ? `Да, есть: ${total} шт.` : 'Да, есть:';
-        else head = `В наличии${sfShowQty() ? ' ' + total + ' шт.,' : ':'} ${groups.length} ${plural(groups.length, 'позиция', 'позиции', 'позиций')}${f.max ? ` до ${fmt(f.max)}` : ''}:`;
-        const info = f.gen && !r.relaxed && !cheapest && !priciest ? `\n${cModelInfo(f.gen, f.tier)}.` : '';
+        else head = `В наличии${sfShowQty() ? ' ' + total + ' шт.,' : ':'} ${groups.length} ${plural(groups.length, 'позиция', 'позиции', 'позиций')}${f.min ? ` от ${fmt(f.min)}` : ''}${f.max ? ` до ${fmt(f.max)}` : ''}:`;
+        const tierOf = g => { const x = cn(g.title); return /pro\s*max/.test(x) ? 'pro max' : /\bpro\b/.test(x) ? 'pro' : /plus/.test(x) ? 'plus' : /\bair\b/.test(x) ? 'air' : /mini/.test(x) ? 'mini' : /(?<!\d)1[6-9]e(?![a-z])/.test(x) ? 'e' : 'base'; };
+        const tiersFound = [...new Set(groups.filter(g => g.cat === 'iphone').map(tierOf))];
+        const infoTier = f.tier || (tiersFound.length === 1 ? tiersFound[0] : null);
+        const infoTxt = f.gen && infoTier && infoTier !== 'e' && !r.relaxed && !cheapest && !priciest ? cModelInfo(f.gen, infoTier) : '';
+        const colors = colorQ ? [...new Set(groups.filter(g => g.cat === 'iphone').map(g => g.color).filter(Boolean))] : [];
+        if (colors.length) head = colors.length === 1 ? `Сейчас в наличии только ${colors[0]}.` : `Цвета в наличии: ${colors.join(', ')}.`;
+        const info = infoTxt && !colors.length ? `\n${infoTxt[0].toUpperCase() + infoTxt.slice(1)}.` : '';
         html = P(head + info) + cList(groups, cheapest || priciest ? 3 : 4);
         const g0 = groups[0];
         return { html, chips: [g0 && g0.cat === 'iphone' ? 'В рассрочку' : 'Аксессуары', f.cond === 'used' ? 'Только новые' : 'Есть Б/У?', 'Оценить мой телефон'] };
