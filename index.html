@@ -108,6 +108,20 @@
     ::-webkit-scrollbar-thumb:hover { background-color: #9fb0cf; }
     .dark-scope ::-webkit-scrollbar-thumb { background: #22325a; border: 3px solid transparent; background-clip: content-box; }
 
+    /* ---------- iPhone: сайт на главном экране как приложение ----------
+       Строка состояния (часы, батарея) прозрачная и лежит поверх страницы,
+       поэтому всё прижатое к верху сдвигаем вниз на её высоту, а под ней — тёмная подложка. */
+    @media (display-mode: standalone) {
+      :root { --sat: env(safe-area-inset-top, 0px); }
+      body { padding-top: var(--sat); }
+      body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background: #071024; z-index: 9999; pointer-events: none; }
+      .sticky.top-0, header.sticky { top: var(--sat) !important; }
+      .fixed.inset-0 { top: var(--sat) !important; }
+      .sidebar { top: var(--sat) !important; height: calc(100dvh - var(--sat)) !important; }
+    }
+    @media (display-mode: standalone) and (max-width: 767px) {
+      .sidebar { top: var(--sat) !important; height: auto !important; }
+    }
     /* ---------- Боковое меню ---------- */
     .sidebar {
       width: 260px;
@@ -357,7 +371,7 @@
               <button id="sf-chat-hero" onclick="openAiChat()" class="px-5 py-3 rounded-2xl sf-chip text-sm font-semibold cursor-pointer">Подобрать с консультантом</button>
             </div>
             <div id="sf-stats" class="grid grid-cols-3 gap-2 sm:gap-2.5 pt-3 max-w-lg stagger">
-              <div class="glass rounded-2xl px-3 py-2.5"><div id="sf-stat-count" class="font-display text-lg sm:text-xl text-white num whitespace-nowrap">0</div><div class="text-[11px] text-blue-200/70 leading-tight">в наличии</div></div>
+              <div class="glass rounded-2xl px-3 py-2.5"><div id="sf-stat-count" class="font-display text-lg sm:text-xl text-white num whitespace-nowrap">…</div><div class="text-[11px] text-blue-200/70 leading-tight">в наличии</div></div>
               <div class="glass rounded-2xl px-3 py-2.5"><div id="sf-war-stat" class="font-display text-lg sm:text-xl text-white whitespace-nowrap">12 мес</div><div class="text-[11px] text-blue-200/70 leading-tight">гарантия</div></div>
               <div id="sf-stat-ti" class="glass rounded-2xl px-3 py-2.5"><div class="font-display text-lg sm:text-xl text-white whitespace-nowrap">Trade‑in</div><div class="text-[11px] text-blue-200/70 leading-tight">выкуп</div></div>
             </div>
@@ -388,7 +402,7 @@
         <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-end justify-between">
           <div>
             <h2 class="font-display text-xl sm:text-2xl text-white font-bold">Каталог в наличии</h2>
-            <p class="text-xs text-blue-200/60 mt-1">Доступно прямо сейчас: <b id="store-count" class="text-white num">0</b> поз. • цены за наличный расчёт</p>
+            <p class="text-xs text-blue-200/60 mt-1">Доступно прямо сейчас: <b id="store-count" class="text-white num">…</b> поз. • цены за наличный расчёт</p>
           </div>
           <div class="flex items-center gap-2">
             <div class="relative flex-1 sm:flex-none">
@@ -2092,7 +2106,7 @@
     const OLD_DB_KEYS = LSK.old;
     const SESSION_KEY = LSK.session;
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261217174244';
+    const BUILD_ID = '20261217185100';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -4345,7 +4359,9 @@
       const q = ($('store-search').value || '').toLowerCase().trim();
       const sort = $('store-sort').value || 'default';
       const all = storefrontItems();
-      $('sf-stat-count').textContent = all.reduce((s, x) => s + x.qty, 0);
+      // посетитель: пока каталог не пришёл из облака, вместо нуля показываем «…»
+      const sfLoading = typeof Cloud !== 'undefined' && Cloud.enabled && !Cloud.key && !Cloud.showcase;
+      $('sf-stat-count').textContent = sfLoading ? '…' : all.reduce((s, x) => s + x.qty, 0);
       $('sf-stat-count').parentElement.classList.toggle('hidden', !sfShowQty());
 
       // Разделы витрины по типам устройств из справочника (Планшеты, Ноутбуки…)
@@ -4367,11 +4383,11 @@
       else if (sort === 'desc') items.sort((a, b) => b.minPrice - a.minPrice);
       else items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
-      $('store-count').textContent = items.length;
+      $('store-count').textContent = sfLoading ? '…' : items.length;
       if (!items.length) {
         grid.innerHTML = `<div class="col-span-full sf-card p-12 text-center">
           <div class="w-14 h-14 mx-auto rounded-2xl glass flex items-center justify-center text-cyan-300 mb-3">${icon('stock', 'w-7 h-7')}</div>
-          <div class="text-white font-semibold">${all.length ? 'По этому фильтру ничего нет' : 'Скоро здесь появится наличие'}</div>
+          <div class="text-white font-semibold">${sfLoading ? 'Загружаем наличие…' : all.length ? 'По этому фильтру ничего нет' : 'Скоро здесь появится наличие'}</div>
           <div class="text-xs text-blue-200/60 mt-1">${all.length ? 'Попробуйте другой фильтр или спросите консультанта' : 'Напишите нам — подскажем по поступлениям'}</div></div>`;
         return;
       }
