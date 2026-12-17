@@ -7659,7 +7659,11 @@
     }
     function shiftCashReport(openedAt, until) {
       const t0 = parseDt(openedAt), t1 = until || Infinity;
-      const inShift = (ts, tag) => tag === openedAt || (ts >= t0 && ts < t1);
+      // Продажи того же дня, не попавшие ни в одну закрытую смену (смена потерялась, открыли заново), — тоже сюда
+      const o = new Date(t0), dayStart = new Date(o.getFullYear(), o.getMonth(), o.getDate()).getTime();
+      const lastZ = (db.shiftReports || []).reduce((m, z) => { const t = zTime(z); return t <= t0 && t > m ? t : m; }, 0);
+      const from = t0 ? Math.min(t0, Math.max(dayStart, lastZ)) : t0;
+      const inShift = (ts, tag) => tag === openedAt || (ts >= t0 && ts < t1) || (ts >= from && ts < t0 && ts > lastZ);
       const sales = db.sales.filter(x => inShift(parseDt(x.date), x.shiftOpenedAt));
       const rets = (db.returns || []).filter(r => inShift(parseDt(r.date), r.shiftOpenedAt));
       const tiPays = db.docs.filter(d => d.type === 'tradein' && d.status === 'posted' && d.payoutMode === 'cash' && inShift(parseDt(d.payoutAt || d.postedAt || d.createdAt), d.shiftOpenedAt));
