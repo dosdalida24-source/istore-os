@@ -2092,7 +2092,7 @@
     const OLD_DB_KEYS = LSK.old;
     const SESSION_KEY = LSK.session;
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261217171305';
+    const BUILD_ID = '20261217174244';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -2235,7 +2235,7 @@
       heroDesc: 'Новые и проверенные Б/У с гарантией. Наличие на сайте обновляется при каждой приёмке и продаже.',
       warrantyNew: 12,
       warrantyUsed: 3,
-      warrantyOther: 0,
+      warrantyOther: 12,
       warrantyAcc: 0,
       address: 'Адрес и график работы',
       phone: '',
@@ -2339,11 +2339,13 @@
       // Нумерация чеков продолжает существующую
       d.sales.forEach(s => { const n = parseInt(String(s.num || '').replace(/\D/g, ''), 10); if (n > d.seq.chk) d.seq.chk = n; });
       relinkNomenclature(d);
-      dedupeDocNums(d);
       renumberAllOnce(d);
+      renumberChrono(d);
       if (!Array.isArray(d.shiftReports)) d.shiftReports = [];
       repairCashChain(d);
       fixDeviceCats(d);
+      // Разово: новые устройства (планшеты, Samsung…) — 12 мес. гарантии, как просил магазин
+      if (!d.warOtherFix1) { d.warOtherFix1 = true; if (d.storefrontCfg && !(Number(d.storefrontCfg.warrantyOther) > 0)) d.storefrontCfg.warrantyOther = 12; }
       d.version = APP_VERSION;
       return d;
     }
@@ -2460,6 +2462,34 @@
       d.seq.doc = docs.length; d.seq.chk = sales.length;
       d.numFix1 = true; d.numFix2 = true;
     }
+    // Сквозная нумерация по дате: номера всегда идут 1-2-3 в порядке дат, без дыр и повторов.
+    // Порядок однозначный (дата → время → id), поэтому все устройства получают одинаковые номера.
+    function renumberChrono(d) {
+      const pad = n => String(n).padStart(6, '0');
+      const tie = (a, b) => String(a.id).localeCompare(String(b.id));
+      let changed = false;
+      const docs = (d.docs || []).filter(x => x.status !== 'draft').sort((a, b) => String(a.date || a.postedIso || '').localeCompare(String(b.date || b.postedIso || '')) || (parseDt(a.postedAt || a.createdAt) - parseDt(b.postedAt || b.createdAt)) || tie(a, b));
+      const docMap = new Map();
+      docs.forEach((x, i) => { const nn = 'ПН-' + pad(i + 1); if (x.num !== nn) { docMap.set(x.id, [x.num, nn]); x.num = nn; changed = true; } });
+      if (docMap.size) {
+        (d.stock || []).forEach(st => { const m = docMap.get(st.docId); if (m) st.docNum = m[1]; });
+        (d.supplierPayments || []).forEach(pm => { const m = docMap.get(pm.docId); if (m && pm.comment && m[0]) pm.comment = pm.comment.split(m[0]).join(m[1]); });
+      }
+      const sales = (d.sales || []).slice().sort((a, b) => String(a.isoDate || '').localeCompare(String(b.isoDate || '')) || (parseDt(a.date) - parseDt(b.date)) || tie(a, b));
+      const saleMap = new Map();
+      sales.forEach((x, i) => { const nn = 'CHK-' + pad(i + 1); if (x.num !== nn) { saleMap.set(x.id, nn); x.num = nn; changed = true; } });
+      if (saleMap.size) {
+        (d.returns || []).forEach(r => { const nn = saleMap.get(r.saleId); if (nn) r.saleNum = nn; });
+        (d.docs || []).forEach(t => { const nn = saleMap.get(t.creditSaleId); if (nn) t.creditSaleNum = nn; });
+      }
+      const rets = (d.returns || []).slice().sort((a, b) => String(a.isoDate || '').localeCompare(String(b.isoDate || '')) || (parseDt(a.date) - parseDt(b.date)) || tie(a, b));
+      rets.forEach((x, i) => { const nn = 'RET-' + pad(i + 1); if (x.num !== nn) { x.num = nn; changed = true; } });
+      const pays = (d.supplierPayments || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (parseDt(a.createdAt) - parseDt(b.createdAt)) || ((a.ts || 0) - (b.ts || 0)) || tie(a, b));
+      pays.forEach((x, i) => { const nn = 'ОП-' + pad(i + 1); if (x.num !== nn) { x.num = nn; changed = true; } });
+      d.seq = d.seq || {};
+      d.seq.doc = docs.length; d.seq.chk = sales.length; d.seq.ret = rets.length; d.seq.pay = pays.length;
+      return changed;
+    }
     // Повторившиеся номера документов: более поздний документ получает следующий свободный номер
     function dedupeDocNums(d) {
       const by = new Map();
@@ -2520,7 +2550,7 @@
     }
     // Сроки гарантии магазина (месяцы) — настраиваются в «Студии»
     function warNew() { const n = Math.round(Number(db.storefrontCfg && db.storefrontCfg.warrantyNew)); return isNaN(n) || n < 0 ? 12 : n; }
-    function warOther() { const n = Math.round(Number(db.storefrontCfg && db.storefrontCfg.warrantyOther)); return isNaN(n) || n < 0 ? 0 : n; }
+    function warOther() { const n = Math.round(Number(db.storefrontCfg && db.storefrontCfg.warrantyOther)); return isNaN(n) || n < 0 ? 12 : n; }
     function warAcc() { const n = Math.round(Number(db.storefrontCfg && db.storefrontCfg.warrantyAcc)); return isNaN(n) || n < 0 ? 0 : n; }
     // Срок гарантии товара в месяцах (0 — без гарантии). o — подмена для предпросмотра
     function itemWar(i, o) {
@@ -2684,7 +2714,7 @@
 
     function persist() {
       relinkNomenclature(db);
-      dedupeDocNums(db);
+      renumberChrono(db);
       Storage.save(db);
       if (typeof Cloud !== 'undefined') Cloud.schedulePush();
       if (!$('storefront-view').classList.contains('hidden')) renderStorefront();
