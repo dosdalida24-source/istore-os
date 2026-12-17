@@ -1,0 +1,24 @@
+{
+  "solo": true,
+  "appName": "iStore OS",
+  "title": "iStore OS — витрина, касса и склад",
+  "keys": {
+    "db": "istore_os_v7",
+    "old": ["istore_architect_os_v3", "istore_architect_os_v2"],
+    "session": "istore_os_session",
+    "storeKey": "istore_os_store_key",
+    "shadow": "istore_os_shadow",
+    "store": "istore_os_store",
+    "labelPrefs": "istore_label_prefs",
+    "backup": "istore-backup"
+  },
+  "defaults": {
+    "brandName": "iStore",
+    "heroTitle": "Оригинальные iPhone и аксессуары — в наличии сегодня",
+    "heroDesc": "Новые запечатанные и проверенные Б/У с гарантией. Наличие на сайте обновляется при каждой приёмке и продаже.",
+    "warrantyNew": 12,
+    "warrantyUsed": 3,
+    "warrantyOther": 12,
+    "warrantyAcc": 0
+  }
+}

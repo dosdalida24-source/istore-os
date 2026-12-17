@@ -7,6 +7,13 @@ execSync('npx tailwindcss -c tailwind.config.js -i input.css -o out.css --minify
 const css = fs.readFileSync(path.join(__dirname, 'out.css'), 'utf8');
 let html = fs.readFileSync(path.join(root, 'src/index.src.html'), 'utf8');
 html = html.replace('<!--TAILWIND-->', `<style>${css}</style>`);
+// Редакция «один магазин»: код общий с Satyqo, а название, ключи хранения и настройки — из edition.config.json
+const ed = JSON.parse(fs.readFileSync(path.join(__dirname, 'edition.config.json'), 'utf8'));
+html = html.replace(/\/\*EDITION\*\/[\s\S]*?\/\*END_EDITION\*\//, JSON.stringify(ed));
+html = html.replace(/<title>[^<]*<\/title>/, `<title>${ed.title}</title>`);
+html = html.replace(/(document\.title = )'Satyqo[^']*'/g, `$1${JSON.stringify(ed.title)}`);
+// Видимые надписи «Satyqo» → название редакции (ключи хранения пишутся строчными и не меняются)
+html = html.replace(/Satyqo/g, ed.appName);
 // Настройки облака (URL и публичный anon-ключ Supabase) берутся из cloud.config.json, если он есть
 const cfgFile = path.join(__dirname, 'cloud.config.json');
 if (fs.existsSync(cfgFile)) {
