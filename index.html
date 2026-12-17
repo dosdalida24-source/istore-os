@@ -1799,7 +1799,7 @@
     const OLD_DB_KEYS = ['istore_architect_os_v3', 'istore_architect_os_v2'];
     const SESSION_KEY = 'istore_os_session';
     const APP_VERSION = '7.0';
-    const BUILD_ID = '20261216200248';
+    const BUILD_ID = '20261217152004';
     function buildLabel() {
       const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(BUILD_ID);
       return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : BUILD_ID;
@@ -2032,6 +2032,7 @@
       renumberAllOnce(d);
       if (!Array.isArray(d.shiftReports)) d.shiftReports = [];
       repairCashChain(d);
+      fixDeviceCats(d);
       d.version = APP_VERSION;
       return d;
     }
@@ -2091,6 +2092,29 @@
       let best = null;
       list.forEach(z => { const t = zTime(z); if (beforeT != null && t > beforeT) return; if (!best || t > zTime(best)) best = z; });
       return best ? best.endCash : null;
+    }
+    // Устройства (планшеты, Samsung, часы…) — не аксессуары: у них гарантия как у телефона
+    // регулярки внутри функции: нормализация базы вызывается раньше, чем объявляются константы ниже
+    function looksLikeDevice(title) { const t = title || ''; return /(galaxy|samsung|самсунг|redmi|редми|xiaomi|сяоми|poco|honor|хонор|huawei|realme|oppo|vivo|pixel|tecno|infinix|nokia|ipad|айпад|(?<![a-zа-я])(pad|tab)(?![a-zа-я])|macbook|макбук|imac|apple\s*watch|(?<![a-zа-я])watch(?![a-zа-я])|планшет|ноутбук|смартфон|телефон)/i.test(t) && !/(чехол|чехл|стекл|пл[её]нк|кабел|провод|шнур|заряд|адаптер|блок пит|наушник|airpods|earpods|buds|ремеш|браслет|case|glass|cable|charger|adapter|cover|кейс|держател|подставк|power\s*bank|павербанк|повербанк|защит|сумк|стилус|pencil|клавиатур|keyboard|мышь|mouse|карта памяти|флеш)/i.test(t); }
+    function devTypeGuess(title) { const t = String(title || '').toLowerCase(); return /ipad|айпад|(?<![a-zа-я])(pad|tab)(?![a-zа-я])|планшет/.test(t) ? 'Планшет' : /watch|часы/.test(t) ? 'Часы' : /macbook|макбук|imac|ноутбук/.test(t) ? 'Ноутбук' : 'Смартфон'; }
+    function toDeviceItem(x) {
+      x.cat = 'other';
+      if (x.cond === 'acc' || !x.cond) x.cond = 'new';
+      const parts = String(x.meta || '').split(' • ').filter(m => m && !/^(аксессуар|устройство)$/i.test(m.trim()));
+      x.meta = [devTypeGuess(x.title), ...parts].join(' • ');
+      x.allowGift = false;
+    }
+    function hasWarranty(it) { return !!it && (it.cat === 'iphone' || it.cat === 'other'); }
+    function warrantyMonths(it) { return hasWarranty(it) ? (it.cond === 'used' ? 3 : 12) : 0; }
+    // Разово: телефоны и планшеты, заведённые как «Аксессуар», переводим в «Устройство»
+    function fixDeviceCats(d) {
+      if (d.devFix1) return;
+      d.devFix1 = true;
+      const moved = new Set();
+      (d.stock || []).forEach(x => { if (x.cat === 'accessory' && looksLikeDevice(x.title)) { toDeviceItem(x); moved.add(x.id); } });
+      (d.sales || []).forEach(sl => (sl.items || []).forEach(it => { if (it.cat === 'accessory' && (moved.has(it.stockId) || looksLikeDevice(it.title))) { it.cat = 'other'; if (it.cond === 'acc' || !it.cond) it.cond = 'new'; } }));
+      (d.docs || []).forEach(dc => (dc.lines || []).forEach(l => { if (l.cat === 'accessory' && looksLikeDevice(l.title)) toDeviceItem(l); }));
+      (d.nomenclature || []).forEach(n => { if (n.cat === 'accessory' && looksLikeDevice(n.name || n.title)) { n.cat = 'other'; n.meta = devTypeGuess(n.name || n.title); } });
     }
     // Разово: убираем повторные автозакрытия со старых устройств и пересчитываем цепочку начало/конец дня
     function repairCashChain(d) {
@@ -3465,7 +3489,7 @@
       grid.innerHTML = '';
       grid.classList.add('stagger');
       items.forEach(item => {
-        const badge = item.cat === 'iphone' ? (item.cond === 'new' ? 'Новый • 12 мес.' : `Б/У${item.battery ? ' • АКБ ' + item.battery + '%' : ''} • 3 мес.`) : item.cat === 'accessory' ? 'Аксессуар' : devTypeOf(item);
+        const badge = item.cat === 'iphone' ? (item.cond === 'new' ? 'Новый • 12 мес.' : `Б/У${item.battery ? ' • АКБ ' + item.battery + '%' : ''} • 3 мес.`) : item.cat === 'accessory' ? 'Аксессуар' : [devTypeOf(item) !== 'Устройство' ? devTypeOf(item) : '', item.cond === 'used' ? 'Б/У • 3 мес.' : 'Новый • 12 мес.'].filter(Boolean).join(' • ');
         const badgeCls = item.cond === 'used' ? 'bg-amber-400/15 text-amber-200 border-amber-300/20' : 'bg-cyan-400/10 text-cyan-200 border-cyan-300/20';
         const price = item.minPrice === item.maxPrice ? fmt(item.minPrice) : 'от ' + fmt(item.minPrice);
         const card = document.createElement('div');
@@ -3635,7 +3659,7 @@
     }
     function cCard(g) {
       const vars = Object.values(g.vars || {}).filter(v => v.sim);
-      const badge = g.cat === 'iphone' ? (g.cond === 'used' ? `Б/У${g.battery ? ' • АКБ ' + g.battery + '%' : ''} • 3 мес.` : 'Новый • 12 мес.') : g.cat === 'accessory' ? 'Аксессуар' : [devTypeOf(g) !== 'Устройство' ? devTypeOf(g) : '', g.cond === 'used' ? 'Б/У' : 'Новый'].filter(Boolean).join(' • ');
+      const badge = g.cat === 'iphone' ? (g.cond === 'used' ? `Б/У${g.battery ? ' • АКБ ' + g.battery + '%' : ''} • 3 мес.` : 'Новый • 12 мес.') : g.cat === 'accessory' ? 'Аксессуар' : [devTypeOf(g) !== 'Устройство' ? devTypeOf(g) : '', g.cond === 'used' ? 'Б/У • 3 мес.' : 'Новый • 12 мес.'].filter(Boolean).join(' • ');
       const wa = cWa(`Здравствуйте! Интересует ${g.title}${vars.length === 1 ? ' (' + vars[0].sim + ')' : ''}, ${cPrice(g)}. Есть в наличии?`);
       const q = encodeURIComponent(g.title);
       return `<div class="mt-2 rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
@@ -3919,7 +3943,7 @@
       }
 
       // СПРАВКА
-      if (!directStock && has(/гарант/)) return { html: P('Гарантия магазина: новые iPhone — 12 месяцев, проверенные Б/У — 3 месяца. Гарантийный талон с IMEI выдаём вместе с чеком. Механические повреждения и попадание воды гарантией не покрываются.'), chips: ['Что в наличии?', 'Б/У с гарантией'] };
+      if (!directStock && has(/гарант/)) return { html: P('Гарантия магазина: новые телефоны, планшеты и часы — 12 месяцев, проверенные Б/У — 3 месяца. На аксессуары гарантии нет. Гарантийный талон с IMEI выдаём вместе с чеком. Механические повреждения и попадание воды гарантией не покрываются.'), chips: ['Что в наличии?', 'Б/У с гарантией'] };
       if (!directStock && has(/адрес|наход|где вы|где магазин|как (добрат|доехать|найти|купить|заказать)|где купить|график|время работ|во сколько|часы работ|открыт|работаете|ориентир/)) return { html: P(`${cfg.address || 'Адрес уточните по телефону'}.${cfg.phone ? '\nТелефон / WhatsApp: ' + cfg.phone : ''}`) + (cWa('Здравствуйте! Подскажите, как вас найти?') ? `<a href="${cWa('Здравствуйте! Подскажите, как вас найти?')}" target="_blank" rel="noopener" class="inline-block mt-2 px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white text-[11px] font-semibold">Написать в WhatsApp</a>` : ''), chips: ['Что в наличии?', 'Рассрочка'] };
       if (has(/достав|привез|курьер|отправ[а-яёәіңғүұқөһa-z]* в|по казахстан|в другой город/)) return { html: P(cfg.aiExtra && /достав/i.test(cfg.aiExtra) ? cfg.aiExtra : `По доставке подскажем по телефону${cfg.phone ? ' ' + cfg.phone : ''}. Можно забронировать телефон и забрать в магазине.`), chips: ['Забронировать', 'Адрес и график'] };
       if (!directStock && has(/оплат|способ[а-яёәіңғүұқөһa-z]* оплат|каспи|kaspi|наличн|перевод|безнал|картой (можно|оплат|плат)|чем плат/)) return { html: P(`Способы оплаты: наличные, перевод (Kaspi), рассрочка ${cBanks().map(b => b.label.split(' —')[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}. Можно часть наличными, часть в рассрочку. Старый iPhone можно сдать в зачёт.`), chips: ['Рассрочка', 'Оценить мой телефон'] };
@@ -4765,6 +4789,11 @@
           qty: unitMode ? scannedUnits.length : Math.max(1, Math.floor(Number($('intake-simple-qty').value) || 1)),
           cost, retail, allowGift: false, photo: intakePhotoData
         };
+      }
+      const simpleTitle = ($('intake-simple-title').value || '').trim();
+      if (intakeCat === 'accessory' && looksLikeDevice(simpleTitle)) {
+        const o = { cat: 'other', title: simpleTitle, meta: [devTypeGuess(simpleTitle), ...customExtras].join(' • '), cond: 'new', color: '', battery: 100, barcode: ($('intake-simple-barcode').value || '').trim(), qty: Math.max(1, Math.floor(Number($('intake-simple-qty').value) || 1)), cost, retail, allowGift: false, photo: intakePhotoData };
+        return o;
       }
       return {
         cat: intakeCat, title: ($('intake-simple-title').value || '').trim(),
@@ -7008,7 +7037,7 @@
     }
 
     // ФИО и телефон обязательны, если в чеке есть телефон или рассрочка
-    function clientRequired() { const sel = document.getElementById('select-bank-plan'); return cart.some(c => c.cat === 'iphone') || paymentMode === 'bank' || (paymentMode === 'split' && !!(sel && sel.value)) || !!posTradeInDoc(); }
+    function clientRequired() { const sel = document.getElementById('select-bank-plan'); return cart.some(hasWarranty) || paymentMode === 'bank' || (paymentMode === 'split' && !!(sel && sel.value)) || !!posTradeInDoc(); }
     function updateClientRequired() {
       const req = clientRequired(), b = document.getElementById('client-req-badge');
       if (!b) return;
@@ -7022,7 +7051,7 @@
         return notify('Доступ на подарки не выдан начальником', true);
       }
       const c = cart[idx];
-      if (c.cat === 'iphone') return notify('Телефон нельзя оформить в подарок', true);
+      if (hasWarranty(c)) return notify(c.cat === 'iphone' ? 'Телефон нельзя оформить в подарок' : 'Устройство нельзя оформить в подарок', true);
       if (!c.isGift && c.allowGift === false && sessionUser.role !== 'admin') {
         return notify('Этот товар нельзя оформлять в подарок', true);
       }
@@ -7071,7 +7100,7 @@
                 class="w-full pl-3 pr-7 py-2 border border-zinc-300 rounded-lg bg-white font-bold text-right num" />
               <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400">₸</span>
             </div>
-            ${item.cat === 'iphone' ? '' : `<button onclick="toggleCartGift(${idx})" class="px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
+            ${hasWarranty(item) ? '' : `<button onclick="toggleCartGift(${idx})" class="px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${item.isGift ? 'bg-amber-500 text-white' : 'bg-white border border-zinc-300 text-zinc-700'}">
               ${item.isGift ? 'Подарок ✓' : 'В подарок'}
             </button>`}
           </div>
@@ -8164,7 +8193,7 @@
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-zinc-900 leading-snug">${escH(it.title)}${it.qty > 1 ? ` <span class="text-zinc-500 font-normal">×${it.qty}</span>` : ''}${it.isGift ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">подарок</span>' : ''}</div>
                   <div class="text-[11px] text-zinc-500 font-mono">${escH(it.imei)}${it.imei2 ? ' / ' + escH(it.imei2) : ''}${it.serial ? ' • S/N ' + escH(it.serial) : ''}</div>
-                  <div class="text-[11px] text-zinc-500">${it.cat === 'iphone' ? (it.cond === 'used' ? 'Гарантия 3 мес. (Б/У)' : 'Гарантия 12 мес.') : 'Без гарантии'}${it.returnedQty ? ` • <span class="text-rose-600 font-semibold">возвращено ${it.returnedQty} шт.</span>` : ''}</div>
+                  <div class="text-[11px] text-zinc-500">${hasWarranty(it) ? (it.cond === 'used' ? 'Гарантия 3 мес. (Б/У)' : 'Гарантия 12 мес.') : 'Без гарантии'}${it.returnedQty ? ` • <span class="text-rose-600 font-semibold">возвращено ${it.returnedQty} шт.</span>` : ''}</div>
                 </div>
                 <div class="text-right shrink-0">
                   <div class="text-sm font-bold text-zinc-900 num">${it.isGift ? '0 ₸' : fmt(paid[i])}</div>
@@ -9156,7 +9185,7 @@
       document.getElementById('rcpt-payment').textContent = sale.payLabel;
       document.getElementById('rcpt-total').textContent = fmt(sale.totalPaid);
 
-      const ph = sale.items.filter(i => i.cat === 'iphone');
+      const ph = sale.items.filter(hasWarranty);
       const usedPh = ph.filter(i => i.cond === 'used'), newPh = ph.filter(i => i.cond !== 'used');
       let kk, ru;
       if (usedPh.length && !newPh.length) { kk = 'Б/У құрылғыға кепілдік мерзімі — 3 ай.'; ru = 'Гарантийный срок на Б/У устройство — 3 месяца со дня покупки.'; }
@@ -9175,8 +9204,8 @@
       const paidLines = salePaidLines(sale);
       sale.items.forEach((item, index) => {
         let warranty = 'Жоқ / Без гарантии';
-        if (item.cat === 'iphone') {
-          warranty = item.cond === 'new' ? '12 ай / 12 мес.' : '3 ай / 3 мес. (Б/У)';
+        if (hasWarranty(item)) {
+          warranty = item.cond !== 'used' ? '12 ай / 12 мес.' : '3 ай / 3 мес. (Б/У)';
         }
         const codes = [item.serial && item.serial === item.imei ? '' : item.imei, item.imei2 ? `IMEI2: ${item.imei2}` : '', item.serial ? `S/N: ${item.serial}` : ''].filter(Boolean).map(escH).join('<br/>');
         const tr = document.createElement('tr');
@@ -9582,7 +9611,7 @@
         ? [storage, color, sim, used && cyc != null ? cyc + ' ' + cyclesWord(cyc) : ''].filter(Boolean).join(' · ')
         : metaParts.filter(x => !/^(аксессуар|устройство|новый|импорт excel)$/i.test(x)).join(' · ');
       const tag = it.cat === 'iphone' ? (used ? `USED${it.battery ? ' · ' + it.battery + '%' : ''}` : 'NEW') : (it.cat === 'other' ? (used ? 'USED' : 'NEW') : '');
-      const war = it.cat === 'iphone' ? (used ? 'Гарантия 3 мес' : 'Гарантия 12 мес') : '';
+      const war = hasWarranty(it) ? (used ? 'Гарантия 3 мес' : 'Гарантия 12 мес') : '';
       return { used, model: t || it.title || '', spec, tag, war, price: Number(it.retail || 0).toLocaleString('ru-RU') };
     }
     function labelHtml(it, brand) {
