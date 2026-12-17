@@ -5302,10 +5302,16 @@
             const st = db.stock.find(x => x.id === u.stockId);
             if (!st || st.qty < 1) return `Устройство ${u.imei} уже продано или удалено`;
           }
-        } else {
-          const st = db.stock.find(x => x.id === l.stockId);
-          if (!st || st.qty < l.qty) return `«${l.title}»: на складе меньше, чем было принято (часть продана)`;
         }
+      }
+      // одна позиция склада может прийти несколькими строками — сверяем сумму, а не каждую строку отдельно
+      const need = {};
+      d.lines.forEach(l => { if (!isUnitLine(l)) need[l.stockId] = (need[l.stockId] || 0) + (Number(l.qty) || 0); });
+      for (const l of d.lines) {
+        if (isUnitLine(l) || need[l.stockId] == null) continue;
+        const st = db.stock.find(x => x.id === l.stockId);
+        if (!st || st.qty < need[l.stockId]) return `«${l.title}»: на складе меньше, чем было принято (часть продана)`;
+        delete need[l.stockId];
       }
       return '';
     }
@@ -5356,15 +5362,20 @@
           } else {
             const st = db.stock.find(x => x.id === l.stockId);
             if (!st) return;
+            const oldQty = st.qty, oldCost = st.cost || 0;
+            st.qty -= l.qty;
+            // убираем партию из средней себестоимости: остаётся цена других поставок
+            if (!l.mergedInto && st.qty > 0) st.cost = Math.max(0, Math.round((oldCost * oldQty - (Number(l.cost) || 0) * l.qty) / st.qty));
             if (l.mergedInto) {
-              st.qty -= l.qty;
               if (l.prevCost != null && st.qty === l.prevQty) st.cost = l.prevCost;
               if (l.prevRetail != null) st.retail = l.prevRetail;
-            } else {
+            } else if (st.qty <= 0) {
+              // позицию создала эта накладная и больше никто не пополнял — убираем; иначе остаётся товар других поставок
               db.stock = db.stock.filter(x => x.id !== st.id);
             }
           }
         });
+        db.stock = db.stock.filter(x => !(x.docId === d.id && x.qty <= 0));
         db.supplierPayments.forEach(p => { if (p.docId === d.id && p.status !== 'cancelled') { p.status = 'cancelled'; p.cancelNote = 'Отмена ' + d.num; } });
         d.status = 'cancelled';
         d.cancelledAt = nowStr();
@@ -7740,7 +7751,10 @@
     }
     function deleteNom(id) {
       const n = nomById(id);
-      if (!n || !confirm(`Удалить «${n.name}» из справочника?`)) return;
+      if (!n) return;
+      const u = nomUsage(id);
+      if (u.stock.length || u.lines.length || u.sales.length) return notify('Нельзя удалить: товар есть в накладных, на складе или в чеках. Можно переименовать.', true);
+      if (!confirm(`Удалить «${n.name}» из справочника?`)) return;
       db.nomenclature = db.nomenclature.filter(x => x.id !== id);
       logEvent('stock', `Удалена номенклатура ${n.code}`, n.name);
       persist(); closeGenModal(); renderNomenclature();
