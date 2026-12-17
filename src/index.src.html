@@ -115,7 +115,7 @@
       :root { --sat: env(safe-area-inset-top, 0px); }
       body { padding-top: var(--sat); }
       body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background: #071024; z-index: 9999; pointer-events: none; }
-      .sticky.top-0, header.sticky { top: var(--sat) !important; }
+      header.sticky, #st-tabs { top: var(--sat) !important; }
       .fixed.inset-0 { top: var(--sat) !important; }
       .sidebar { top: var(--sat) !important; height: calc(100dvh - var(--sat)) !important; }
     }
@@ -3515,14 +3515,28 @@
           this.shadow = {};
         } else {
           const draft = db.activeDraftId;
+          // Изменения, которые это устройство не успело отправить (слабый интернет, приложение закрыли):
+          // не теряем их при перезапуске — если на сервере эту запись с тех пор не меняли, берём нашу
+          const base = this.shadow || {}, eff = rows.map(r => Object.assign({}, r)), localDel = new Set();
+          if (Object.keys(base).length) {
+            const loc = this.toRecords(db), byKey = new Map(eff.map(r => [r.collection + '/' + r.id, r]));
+            const keep = (k, data) => {
+              const r = byKey.get(k);
+              if ((r ? (r.deleted ? 'deleted' : fnv(JSON.stringify(r.data))) : 'deleted') !== (base[k] || 'deleted')) return;
+              if (r) { r.data = data || {}; r.deleted = !data; if (!data) localDel.add(k); }
+              else if (data) eff.push({ collection: k.slice(0, k.indexOf('/')), id: k.slice(k.indexOf('/') + 1), data, deleted: false, rev: 0 });
+            };
+            Object.keys(loc).forEach(k => { if (!k.startsWith('public/') && base[k] !== fnv(JSON.stringify(loc[k]))) keep(k, loc[k]); });
+            Object.keys(base).forEach(k => { if (!loc[k] && base[k] !== 'deleted' && !k.startsWith('public/')) keep(k, null); });
+          }
           const d = freshDb();
           COLLECTIONS.forEach(c => d[c] = []);
           d.shifts = {};
           this.shadow = {};
           let legacyZ = [];
-          rows.forEach(r => {
-            const key = r.collection + '/' + r.id;
-            if (r.deleted) { this.shadow[key] = 'deleted'; return; }
+          rows.forEach(r => { if (r.deleted) this.shadow[r.collection + '/' + r.id] = 'deleted'; });
+          eff.forEach(r => {
+            if (r.deleted) return;
             if (COLLECTIONS.includes(r.collection)) d[r.collection].push(r.data);
             else if (r.collection === 'shifts') d.shifts[r.id] = r.data;
             else if (r.collection === 'settings') { const x = Object.assign({}, r.data); if (Array.isArray(x.shiftReports)) legacyZ = legacyZ.concat(x.shiftReports); COLLECTIONS.forEach(c => delete x[c]); Object.assign(d, x); }
@@ -3533,7 +3547,7 @@
           db.activeDraftId = draft;
           // хеши считаем от уже приведённых данных
           const recs = this.toRecords(db);
-          rows.forEach(r => { const key = r.collection + '/' + r.id; if (!r.deleted && recs[key]) this.shadow[key] = fnv(JSON.stringify(r.data)); });
+          rows.forEach(r => { const key = r.collection + '/' + r.id; if (!r.deleted && (recs[key] || localDel.has(key))) this.shadow[key] = fnv(JSON.stringify(r.data)); });
         }
         this.lastRev = rows.reduce((m, r) => Math.max(m, r.rev), 0);
         this.lastPullAt = Date.now();
